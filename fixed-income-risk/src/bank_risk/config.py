@@ -30,6 +30,12 @@ def validate_config(config: dict) -> dict:
     if config["currency"] != "USD":
         raise ValueError("Only USD is supported in this implementation")
     _keys(config["synthetic_curve"], {"tenors", "rates"}, "synthetic_curve")
+    for key, minimum in (("tenors", 0), ("rates", -math.inf)):
+        values = config["synthetic_curve"][key]
+        if not isinstance(values, list):
+            raise ValueError(f"synthetic_curve.{key} must be an array")
+        for value in values:
+            _number(value, f"synthetic_curve.{key}", minimum)
     ZeroCurve(**config["synthetic_curve"])
     for key in ("bonds", "hedge_bonds"):
         items = config[key]
@@ -38,6 +44,8 @@ def validate_config(config: dict) -> dict:
         names = set()
         for item in items:
             _keys(item, {"name", "maturity", "coupon_rate", "notional"}, key)
+            _number(item["coupon_rate"], "coupon_rate")
+            _number(item["notional"], "notional")
             bond = Bond(**item)
             if bond.notional <= 0:
                 raise ValueError("Configured assets and hedge unit instruments need positive face")

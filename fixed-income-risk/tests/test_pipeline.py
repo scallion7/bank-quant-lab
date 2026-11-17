@@ -1,0 +1,83 @@
+"""End-to-end and failure semantics, with no network dependency."""
+
+import copy
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from bank_risk.config import load_config, validate_config
+from bank_risk.core import ZeroCurve
+from bank_risk.pipeline import analyze, write_report
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def config():
+    return load_config(ROOT / "configs/demo.json")
+
+
+def test_analysis_aggregates_positions_and_serializes_finite_result(config, tmp_path):
+    report = analyze(config)
+    assert report["status"] == "calculated"
+    assert report["provenance"]["source"] == "synthetic"
+    assert report["portfolio"]["value"] == pytest.approx(
+        sum(p["value"] for p in report["portfolio"]["positions"])
+    )
+    assert report["scenarios"][0]["unhedged_pnl"] < 0
+    path = tmp_path / "analysis.json"
+    write_report(report, path)
+    assert json.loads(path.read_text()) == report
+
+
+def test_external_curve_preserves_provenance_and_changes_valuation(config):
+    curve = ZeroCurve(tuple(range(1, 11)), (0.1,) * 10)
+    source = {"source": "test_fixture", "observation_date": "2025-01-02"}
+    report = analyze(config, curve, source)
+    assert report["provenance"] == source
+    assert report["portfolio"]["value"] < analyze(config)["portfolio"]["value"]
+    with pytest.raises(ValueError, match="provenance"):
+        analyze(config, curve)
+
+
+def test_report_serialization_failure_preserves_previous_file(tmp_path):
+    path = tmp_path / "analysis.json"
+    path.write_text("previous")
+    with pytest.raises(ValueError):
+        write_report({"broken": np.nan}, path)
+    assert path.read_text() == "previous"
+
+
+@pytest.mark.parametrize("bad", [True, "0.04", float("nan"), -0.01])
+def test_invalid_coupon_is_rejected(config, bad):
+    config["bonds"][0]["coupon_rate"] = bad
+    with pytest.raises(ValueError):
+        validate_config(config)
+
+
+def test_unknown_fields_and_duplicate_names_rejected(config):
+    bad = copy.deepcopy(config)
+    bad["hedging"]["cost_bp"] = 3
+    with pytest.raises(ValueError):
+        validate_config(bad)
+    config["bonds"].append(config["bonds"][0])
+    with pytest.raises(ValueError, match="Duplicate"):
+        validate_config(config)
+
+
+def test_cli_actual_entry_and_missing_gsw_date_fail_without_fallback(tmp_path):
+    output = tmp_path / "analysis.json"
+    command = [sys.executable, "-m", "bank_risk.cli", "analyze", "--config",
+               str(ROOT / "configs/demo.json"), "--output", str(output)]
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
+    previous = output.read_text()
+    result = subprocess.run(command + ["--source", "gsw"], capture_output=True,
+                            text=True, check=False)
+    assert result.returncode == 2
+    assert "--date" in result.stderr
+    assert output.read_text() == previous

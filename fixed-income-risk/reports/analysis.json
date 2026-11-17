@@ -3,9 +3,30 @@
   "engine_version": "0.1.0",
   "status": "calculated",
   "provenance": {
-    "source": "synthetic",
-    "observation_date": null,
-    "description": "人工构造零息曲线；全部持仓与对冲工具为模拟"
+    "source": "gsw",
+    "source_url": "https://www.federalreserve.gov/data/yield-curve-tables/feds200628.csv",
+    "observation_date": "2026-11-06",
+    "file_sha256": "dfaad994aeaf232bcc3204aec4b30c0f0bbb4db410f8985d55c15390a73ff2bd",
+    "path": "/home/mxc/projects/bank-quant-lab/fixed-income-risk/data/raw/gsw.csv",
+    "caveat": "GSW zero yields are fitted estimates from off-the-run Treasury coupon securities, not executable quotes. This staff research product is not an official statistical release and is subject to delay, revision and methodological changes. Only the observed 1–10 year zero-yield nodes are used; no dates are filled.",
+    "quality": {
+      "columns": [
+        "SVENY01",
+        "SVENY02",
+        "SVENY03",
+        "SVENY04",
+        "SVENY05",
+        "SVENY06",
+        "SVENY07",
+        "SVENY08",
+        "SVENY09",
+        "SVENY10"
+      ],
+      "source_unit": "percent",
+      "curve_unit": "decimal",
+      "compounding": "continuous",
+      "missing_data_filled": false
+    }
   },
   "config": {
     "portfolio_name": "USD simulated annual-coupon portfolio",
@@ -97,16 +118,16 @@
       10.0
     ],
     "zero_rates": [
-      0.041,
-      0.0405,
-      0.0402,
-      0.0403,
-      0.0405,
-      0.0408,
-      0.0412,
-      0.0417,
-      0.0423,
-      0.043
+      0.043594999999999995,
+      0.044617000000000004,
+      0.045294,
+      0.045815999999999996,
+      0.046283000000000005,
+      0.046745999999999996,
+      0.047225,
+      0.047723,
+      0.048236999999999995,
+      0.048757999999999996
     ],
     "rate_unit": "decimal",
     "compounding": "continuous"
@@ -115,47 +136,47 @@
     "name": "USD simulated annual-coupon portfolio",
     "currency": "USD",
     "simulated": true,
-    "value": 3455360.33687142,
+    "value": 3341772.3194800913,
     "positions": [
       {
         "name": "Bond-3Y",
         "maturity": 3,
         "coupon_rate": 0.04,
         "notional": 1000000,
-        "value": 997124.894687333
+        "value": 982742.3844391165
       },
       {
         "name": "Bond-7Y",
         "maturity": 7,
         "coupon_rate": 0.045,
         "notional": 1500000,
-        "value": 1527069.2347231961
+        "value": 1472290.5013175814
       },
       {
         "name": "Bond-10Y",
         "maturity": 10,
         "coupon_rate": 0.035,
         "notional": 1000000,
-        "value": 931166.207460891
+        "value": 886739.4337233932
       }
     ]
   },
   "risk": {
-    "value": 3455360.33687142,
-    "dv01": 2024.2367715418804,
-    "duration": 5.858250306652117,
-    "convexity": 42.2165422333789,
+    "value": 3341772.3194800913,
+    "dv01": 1941.2810044223443,
+    "duration": 5.809135489210825,
+    "convexity": 41.644141384137676,
     "key_rate_dv01": [
-      13.677565124584362,
-      26.282520381500944,
-      303.80964376195334,
-      34.89599594892934,
-      41.85518397716805,
-      48.145960219204426,
-      840.7087840002496,
-      20.057529448531568,
-      21.526563428808004,
-      673.2770252514165
+      13.642117855837569,
+      26.066998629365116,
+      299.2021205406636,
+      34.13448260258883,
+      40.662270984845236,
+      46.458583338651806,
+      805.9891867896076,
+      19.113991704536602,
+      20.40652455482632,
+      635.6047274218872
     ],
     "tenors": [
       1.0,
@@ -185,7 +206,7 @@
         100.00000000000001,
         100.00000000000001
       ],
-      "unhedged_pnl": -195322.0740454062
+      "unhedged_pnl": -187352.50774165848
     },
     {
       "name": "parallel_down_100bp",
@@ -201,7 +222,7 @@
         -100.00000000000001,
         -100.00000000000001
       ],
-      "unhedged_pnl": 209917.8620541743
+      "unhedged_pnl": 201277.05321830418
     },
     {
       "name": "steepener",
@@ -217,7 +238,7 @@
         38.888888888888864,
         49.99999999999997
       ],
-      "unhedged_pnl": -37404.71343949856
+      "unhedged_pnl": -35072.11717036972
     },
     {
       "name": "flattener",
@@ -233,7 +254,7 @@
         -38.888888888888864,
         -49.99999999999997
       ],
-      "unhedged_pnl": 39380.52479625633
+      "unhedged_pnl": 36943.59507630672
     }
   ],
   "hedges": {},
