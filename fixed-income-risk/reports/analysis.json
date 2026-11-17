@@ -10515,7 +10515,7 @@
   },
   "dated_bonds": {
     "status": "calculated",
-    "engine_version": "0.1.0",
+    "engine_version": "1.0.0",
     "portfolio_name": "USD dated semiannual model portfolio",
     "currency": "USD",
     "simulated": true,

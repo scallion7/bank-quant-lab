@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from . import __version__
 from .config import load_config
 from .core import ZeroCurve
 from .data import fetch_gsw, load_gsw
@@ -19,7 +20,10 @@ from .pipeline import (
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="固收组合风险研究")
+    parser.add_argument("--version", action="version", version=f"bank-risk {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
+    demo = sub.add_parser("demo", help="只读离线演示：人工曲线、报价风险与模型假设，不写报告")
+    demo.add_argument("--project-dir", type=Path, default=Path("."), help="包含configs的项目目录")
     analysis = sub.add_parser("analyze", help="估值、风险和情景分析")
     analysis.add_argument("--config", type=Path, default=Path("configs/demo.json"))
     analysis.add_argument("--output", type=Path, default=Path("reports/analysis.json"))
@@ -44,6 +48,11 @@ def main() -> None:
     dated.add_argument("--quote-risk", action="store_true", help="重标定报价风险和短端假设分析，仅Treasury")
     args = parser.parse_args()
     try:
+        if args.command == "demo":
+            from .demo import run_demo
+
+            print(json.dumps(run_demo(args.project_dir), ensure_ascii=False, indent=2, allow_nan=False))
+            return
         if args.command == "fetch-treasury":
             from .treasury import fetch_treasury
 
@@ -69,6 +78,10 @@ def main() -> None:
             print(f"已更新 {args.output} 的日期化估值；结算日={section['settlement_date']}，"
                   f"结算全价金额={section['totals']['dirty_value']:,.2f} USD，"
                   f"应计利息={section['totals']['accrued_interest']:,.2f} USD")
+            if args.quote_risk:
+                quote = section["quote_analysis"]
+                print(f"报价平移DV01={quote['totals']['quote_parallel_dv01']:,.2f} USD/bp；"
+                      f"数值诊断={'通过' if quote['diagnostics_passed'] else '需检查'}")
             return
         if args.command == "fetch-gsw":
             print(json.dumps(fetch_gsw(args.data_path), ensure_ascii=False, indent=2))

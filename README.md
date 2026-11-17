@@ -6,7 +6,7 @@
 
 | 子项目 | 目标 | 状态 |
 |---|---|---|
-| [fixed-income-risk](fixed-income-risk/README.md) | 固收估值、期限风险、受约束对冲与情景验证 | 已接入Treasury报价标定、日期化估值与结算对冲；保留历史研究和性能证据，验收见子项目开发记录 |
+| [fixed-income-risk](fixed-income-risk/README.md) | 固收估值、期限风险、受约束对冲与情景验证 | 1.0.0研究展示版：日期估值、报价/零息风险、模型假设与离线演示；保留历史研究和性能证据 |
 | [credit-risk](credit-risk/README.md) | 贷款时间数据、风险建模、跨期验证与监控 | 后续研究 |
 | [asset-liability](asset-liability/README.md) | 合同现金流、期限错配、经济价值与净利息收入 | 后续研究 |
 
