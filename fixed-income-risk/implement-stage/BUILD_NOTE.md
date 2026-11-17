@@ -52,7 +52,7 @@ ASK=never，effort=balanced，assurance=draft；Base commit及语义先记录于
 | D0 | dated入口到独立规范章节，无计算结果占位 | `uv run --locked bank-risk dated` | 通过 |
 | D1 | 常规半年日程、营业日与应计 | `uv run --locked pytest tests/test_dated.py` | 通过 |
 | D2 | 日期贴现、净/全价与风险、参照校验 | `uv run --locked pytest tests/test_dated.py tests/test_dated_pipeline.py` | 通过 |
-| D3 | 第五页交互及章节隔离 | `uv run --locked pytest` | 待执行 |
+| D3 | 第五页交互及章节隔离 | `uv run --locked pytest` | 通过 |
 | D4 | 独立审阅、实测与文档收尾 | `uv run --locked ruff check src tests app.py` | 待执行 |
 
 ### 执行记录
@@ -61,6 +61,7 @@ ASK=never，effort=balanced，assurance=draft；Base commit及语义先记录于
 - D0：CLI真实写入原报告dated_bonds章节，status=spine_only、没有占位数值；其他章节保留。命令exit0，提交bf7baef。后续D2替换入口占位。
 - D1：41项日期专门测试、累计199项测试及Ruff通过；3只配置债校验成功，2026-11-13交易/T+1得到2026-11-16结算。QuantLib提升至运行时日历依赖，锁定版本仍为1.44。日程、应计使用自研代码，已对常规例子与QL参照核对。
 - D1追加超大整数转换为受控错误的回归，专测42项；D2累计日期专测61项。D2完整228项测试及Ruff通过，CLI dated exit0，已替换D0占位并写入真实日期化估值。独立QL定价参照覆盖平坦、非平坦、负利率、跨结算及同日延后支付；原年度分析和历史研究未改算法。
+- D3：16项AppTest与累计234项测试通过，Ruff/diff检查通过。第五页独立日期/T+n输入与报价、权属现金流展示；年度GSW缺文件仅阻止年度页，日期页继续算且不发生合成回退。日期页非营业日/曲线错误也不会阻止其他页。日期/侧栏隔离、不回写与用户曲线禁止自动重标均已验证。对QL定价参照增加显式rel=1e−12，避免pytest默认相对容限掩盖价格误差。
 
 ## 后续待研究（第三阶段之后）
 

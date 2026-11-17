@@ -2,6 +2,7 @@
 
 import csv
 import json
+from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +12,7 @@ from streamlit.testing.v1 import AppTest
 
 APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
 REPORT_PATH = APP_PATH.parent / "reports/analysis.json"
+DATED_CONFIG_PATH = APP_PATH.parent / "configs/dated_bonds.json"
 
 
 @pytest.fixture(autouse=True)
@@ -27,8 +29,8 @@ def saved_report(monkeypatch):
         return original_read(path, *args, **kwargs)
 
     def write_text(path, *args, **kwargs):
-        if path.resolve() == REPORT_PATH:
-            raise AssertionError("The app must not write its canonical report")
+        if path.resolve() in {REPORT_PATH, DATED_CONFIG_PATH}:
+            raise AssertionError("The app must not write its report or dated config")
         return original_write(path, *args, **kwargs)
 
     monkeypatch.setattr(Path, "read_text", read_text)
@@ -88,17 +90,27 @@ def dataframe_with(application, column):
     return frames[0]
 
 
+def tab(application, label):
+    return next(item for item in application.tabs if item.label == label)
+
+
+def annual_metrics(application):
+    labels = {"原组合模型价值（USD）", "原组合 DV01（USD/bp）", "平移久期（年）"}
+    return [item for item in application.metric if item.label in labels]
+
+
 def test_default_app_runs_offline_from_unrelated_working_directory(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     application = app()
     assert not application.exception
     assert not application.error
-    assert len(application.metric) == 3
+    assert len(annual_metrics(application)) == 3
     assert any("synthetic" in message.value for message in application.info)
     assert [tab.label for tab in application.tabs] == [
-        "组合概览", "压力与对冲", "来源与口径", "保留历史研究"
+        "组合概览", "压力与对冲", "来源与口径", "保留历史研究", "日期化估值"
     ]
-    assert len(application.get("plotly_chart")) == 3
+    assert len(tab(application, "组合概览").get("plotly_chart")) == 2
+    assert len(tab(application, "压力与对冲").get("plotly_chart")) == 1
     scenarios = dataframe_with(application, "净损益（USD）")
     assert len(scenarios) == 12
     assert len(scenarios["方案"].unique()) == 3
@@ -143,15 +155,19 @@ def test_zero_budget_removes_positions_costs_and_hedging_effect():
     assert np.all(positions.drop(columns="对冲工具").to_numpy() == 0)
 
 
-def test_missing_gsw_file_stops_with_download_instruction_and_no_fallback(tmp_path):
+def test_missing_gsw_file_stops_annual_model_without_blocking_dated_tab(tmp_path):
     application = app()
     application.session_state["gsw_path"] = str(tmp_path / "missing.csv")
     application.selectbox(key="source").select("gsw").run()
     assert not application.exception
     assert any("未找到 GSW 本地文件" in message.value for message in application.error)
     assert any("bank-risk fetch-gsw" in code.value for code in application.code)
-    assert len(application.metric) == 0
-    assert not any("synthetic" in message.value for message in application.info)
+    assert len(annual_metrics(application)) == 0
+    assert not any("曲线来源：synthetic" in message.value for message in application.info)
+    dated = tab(application, "日期化估值")
+    assert not dated.error
+    assert len(dated.metric) == 5
+    assert any("结算日：2026-11-16" in message.value for message in dated.markdown)
 
 
 def test_gsw_date_defaults_to_latest_valid_and_change_uses_exact_observation(tmp_path):
@@ -169,12 +185,12 @@ def test_gsw_date_defaults_to_latest_valid_and_change_uses_exact_observation(tmp
     assert not application.error
     assert application.selectbox(key="observation_date").value == "2025-01-03"
     assert any("实际观察日：2025-01-03" in message.value for message in application.info)
-    latest_value = application.metric[0].value
+    latest_value = annual_metrics(application)[0].value
     application.selectbox(key="observation_date").select("2025-01-02").run()
     assert not application.exception
     assert not application.error
     assert any("实际观察日：2025-01-02" in message.value for message in application.info)
-    assert application.metric[0].value != latest_value
+    assert annual_metrics(application)[0].value != latest_value
 
 
 def test_missing_research_section_offers_command_without_recomputing(saved_report):
@@ -184,7 +200,7 @@ def test_missing_research_section_offers_command_without_recomputing(saved_repor
     assert not application.error
     assert any("尚未包含历史研究章节" in item.value for item in application.info)
     assert any("bank-risk research" in item.value for item in application.code)
-    assert len(application.get("plotly_chart")) == 3
+    assert len(tab(application, "保留历史研究").get("plotly_chart")) == 0
 
 
 @pytest.mark.parametrize("text", ["not-json", '{"historical_study": {}}'])
@@ -194,7 +210,7 @@ def test_unreadable_or_incomplete_research_keeps_live_analysis_available(saved_r
     assert not application.exception
     assert not application.error
     assert application.warning
-    assert len(application.metric) == 3
+    assert len(annual_metrics(application)) == 3
     assert len(dataframe_with(application, "净损益（USD）")) == 12
 
 
@@ -217,7 +233,7 @@ def test_frozen_research_displays_report_values_from_project_path(
     assert list(comparisons["RMS差（USD）"]) == [-30, -20]
     assert list(comparisons["95%区间上界（USD）"]) == [-10, 5]
     assert len(dataframe_with(application, "研究总限额（百万 USD）")) == 8
-    assert len(application.get("plotly_chart")) == 4
+    assert len(tab(application, "保留历史研究").get("plotly_chart")) == 1
     assert any(item.label == "组合总值批量重估性能记录" for item in application.expander)
 
 
@@ -242,12 +258,122 @@ def test_frozen_study_is_unchanged_by_live_cost_budget_and_date(
         writer.writerow(["2025-01-03", *(["5.0"] * 10)])
     application.session_state["gsw_path"] = str(path)
     application.selectbox(key="source").select("gsw").run()
-    latest = application.metric[0].value
+    latest = annual_metrics(application)[0].value
     application.selectbox(key="observation_date").select("2025-01-02").run()
     assert not application.exception
     assert not application.error
-    assert latest != application.metric[0].value
+    assert latest != annual_metrics(application)[0].value
     pd.testing.assert_frame_equal(main, dataframe_with(application, "相对总体DV01的RMS下降（%）"))
     pd.testing.assert_frame_equal(comparisons, dataframe_with(application, "95%区间上界（USD）"))
     pd.testing.assert_frame_equal(sensitivity, dataframe_with(application, "研究总限额（百万 USD）"))
     assert saved_report["text"] == frozen_text
+
+
+def test_dated_view_distinguishes_quotes_amounts_and_payment_entitlement():
+    application = app()
+    dated = tab(application, "日期化估值")
+    assert not application.exception
+    assert not dated.error
+    assert len(dated.metric) == 5
+    assert len(dated.get("plotly_chart")) == 1
+    assert any("结算日：2026-11-16" in item.value for item in dated.markdown)
+    assert any("保持节点利率不变" in item.value for item in dated.caption)
+    positions = dataframe_with(dated, "全价（每100面值）")
+    np.testing.assert_allclose(positions["全价（每100面值）"],
+                               positions["净价（每100面值）"] + positions["应计（每100面值）"])
+    np.testing.assert_allclose(positions["结算全价金额（USD）"],
+                               positions["全价（每100面值）"] * positions["面值（USD）"] / 100)
+    cashflows = dataframe_with(dated, "归本次买方")
+    deferred = cashflows[cashflows["合同计息终日"] == "2026-11-15"].iloc[0]
+    assert deferred["实际支付日"] == "2026-11-16"
+    assert not deferred["归本次买方"]
+    assert deferred["权属说明"] == "结算当日排除"
+    assert deferred["买方结算现值（USD）"] == 0
+
+
+def test_dated_settlement_lag_changes_same_day_entitlement_and_accrual():
+    application = app()
+    before = dataframe_with(tab(application, "日期化估值"), "应计（每100面值）").copy()
+    application.number_input(key="dated_settlement_days").set_value(0).run()
+    dated = tab(application, "日期化估值")
+    assert not application.exception and not dated.error
+    assert any("结算日：2026-11-13" in item.value for item in dated.markdown)
+    cashflows = dataframe_with(dated, "归本次买方")
+    deferred = cashflows[cashflows["合同计息终日"] == "2026-11-15"].iloc[0]
+    assert deferred["归本次买方"]
+    after = dataframe_with(dated, "应计（每100面值）")
+    assert after["应计（每100面值）"].iloc[0] > before["应计（每100面值）"].iloc[0]
+
+
+def test_dated_calendar_skips_juneteenth_and_weekend_without_silently_adjusting_trade():
+    application = app()
+    application.date_input(key="dated_trade_date").set_value(date(2026, 6, 18)).run()
+    dated = tab(application, "日期化估值")
+    assert not application.exception and not dated.error
+    assert any("结算日：2026-06-22" in item.value for item in dated.markdown)
+    application.date_input(key="dated_trade_date").set_value(date(2026, 6, 20)).run()
+    dated = tab(application, "日期化估值")
+    assert not application.exception
+    assert any("日期化估值未完成" in item.value for item in dated.error)
+    assert len(dated.metric) == 0
+    assert len(annual_metrics(application)) == 3
+    assert len(dataframe_with(tab(application, "压力与对冲"), "净损益（USD）")) == 12
+
+
+def test_dated_page_is_independent_of_annual_controls_and_does_not_write(
+    tmp_path, saved_report, research_report
+):
+    application = app()
+    before = dataframe_with(tab(application, "日期化估值"), "全价（每100面值）").copy()
+    frozen = saved_report["text"]
+    application.number_input(key="cost_bps").set_value(30.0).run()
+    application.number_input(key="gross_limit").set_value(0.0).run()
+    path = tmp_path / "gsw.csv"
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["Date", *[f"SVENY{year:02d}" for year in range(1, 11)]])
+        writer.writerow(["2025-01-02", *(["2.0"] * 10)])
+    application.session_state["gsw_path"] = str(path)
+    application.selectbox(key="source").select("gsw").run()
+    assert not application.exception and not application.error
+    pd.testing.assert_frame_equal(before, dataframe_with(tab(application, "日期化估值"), "全价（每100面值）"))
+    assert saved_report["text"] == frozen
+
+
+def test_dated_provided_curve_disables_reference_date_relabelling(monkeypatch):
+    config = json.loads(DATED_CONFIG_PATH.read_text())
+    config["curve"]["source"] = "provided"
+    config["curve"]["description"] = "人工测试的用户曲线"
+    original = Path.read_text
+
+    def read_text(path, *args, **kwargs):
+        if path.resolve() == DATED_CONFIG_PATH:
+            return json.dumps(config)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    application = app()
+    dated = tab(application, "日期化估值")
+    assert not application.exception and not dated.error
+    assert application.date_input(key="dated_trade_date").disabled
+    assert any("用户提供曲线的参考日固定" in item.value for item in dated.caption)
+
+
+def test_dated_short_curve_error_keeps_other_tabs_available(monkeypatch):
+    config = json.loads(DATED_CONFIG_PATH.read_text())
+    config["curve"]["tenors"] = [1.0, 10.0]
+    config["curve"]["rates"] = [0.04, 0.04]
+    original = Path.read_text
+
+    def read_text(path, *args, **kwargs):
+        if path.resolve() == DATED_CONFIG_PATH:
+            return json.dumps(config)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    application = app()
+    dated = tab(application, "日期化估值")
+    assert not application.exception
+    assert any("日期化估值未完成" in item.value for item in dated.error)
+    assert len(annual_metrics(application)) == 3
+    assert len(dataframe_with(tab(application, "压力与对冲"), "净损益（USD）")) == 12

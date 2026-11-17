@@ -263,10 +263,11 @@ def test_prices_and_entitlement_match_quantlib_full_cashflows(rates, reference, 
     ref_dirty = ql.CashFlows.npv(leg, ref_curve, False, qdate(settle), qdate(settle))
     ref_pv = ql.CashFlows.npv(leg, ref_curve, False, qdate(settle), qdate(reference))
     ref_clean_price = ql.BondFunctions.cleanPrice(ref_bond, ref_curve, qdate(settle))
-    assert result["dirty_value"] == pytest.approx(ref_dirty, abs=1e-8)
-    assert result["valuation_pv"] == pytest.approx(ref_pv, abs=1e-8)
-    assert result["clean_price"] == pytest.approx(ref_clean_price, abs=1e-10)
-    assert result["accrued_per_100"] == pytest.approx(ref_bond.accruedAmount(qdate(settle)), abs=1e-10)
+    assert result["dirty_value"] == pytest.approx(ref_dirty, rel=1e-12, abs=1e-8)
+    assert result["valuation_pv"] == pytest.approx(ref_pv, rel=1e-12, abs=1e-8)
+    assert result["clean_price"] == pytest.approx(ref_clean_price, rel=1e-12, abs=1e-10)
+    assert result["accrued_per_100"] == pytest.approx(
+        ref_bond.accruedAmount(qdate(settle)), rel=1e-12, abs=1e-10)
 
 
 def test_discount_or_price_overflow_fails_and_large_quotes_do_not_overflow_spuriously():

@@ -5,14 +5,17 @@ from __future__ import annotations
 import csv
 import json
 import shlex
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from bank_risk.config import load_config
+from bank_risk.config import load_config, load_dated_config
 from bank_risk.data import gsw_dates, load_gsw
+from bank_risk.dated import parse_date
+from bank_risk.dated_pipeline import analyze_dated
 from bank_risk.pipeline import analyze
 
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -168,21 +171,118 @@ def historical_research() -> None:
             st.json(report["benchmark"])
 
 
-def main() -> None:
-    st.set_page_config(page_title="固收组合风险 | Bank Quant Lab", page_icon="📊", layout="wide")
-    st.caption("BANK QUANT LAB  /  FIXED INCOME")
-    st.title("固收组合风险与对冲")
-    st.caption("模拟 USD 年付息持仓 · 连续复利零息曲线 · 瞬时模型情景，非交易回测")
+def dated_valuation() -> None:
+    """Reprice independent dated cashflows in memory with explicit calendar assumptions."""
+    st.subheader("日期化半年付息债估值")
+    st.info("本页使用独立的日期化持仓与含短端曲线；左侧年度模型的曲线、预算和成本不影响本页。"
+            "历史研究的对冲结论不用于本页。")
+    try:
+        config = load_dated_config(PROJECT_DIR / "configs/dated_bonds.json")
+    except (OSError, ValueError, TypeError, RuntimeError) as exc:
+        st.error(f"日期化配置无法使用：{exc}")
+        return
+    synthetic = config["curve"]["source"] == "synthetic"
+    st.caption(f"曲线来源：{config['curve']['source']} · {config['curve']['description']}")
+    if synthetic:
+        st.caption("调整交易日会将合成曲线参考日同步到该日，保持节点利率不变。"
+                   "这是合成日历情景，不会自动获取对应日期的行情。")
+    else:
+        st.caption("用户提供曲线的参考日固定，界面不重标日期；更新曲线及日期需修改原配置。")
+    trade_column, lag_column = st.columns(2)
+    with trade_column:
+        trade = st.date_input(
+            "交易日 / 曲线参考日", value=parse_date(config["trade_date"]),
+            min_value=date(1901, 1, 1), max_value=date(2199, 12, 31),
+            disabled=not synthetic, key="dated_trade_date",
+            help="交易日须为FederalReserve营业日；不会自动顺延无效交易日。",
+        )
+    with lag_column:
+        lag = st.number_input(
+            "结算滞后（营业日）", min_value=0, max_value=5,
+            value=config["settlement_days"], step=1, key="dated_settlement_days",
+            help="T+n为本模型约定；结算当日现金流排除。",
+        )
+    if synthetic:
+        config["trade_date"] = trade.isoformat()
+        config["curve"]["reference_date"] = trade.isoformat()
+    config["settlement_days"] = lag
+    try:
+        result = analyze_dated(config)
+    except (OSError, ValueError, TypeError, RuntimeError, OverflowError) as exc:
+        st.error(f"日期化估值未完成：{exc}")
+        return
+
+    st.write(f"交易日：{result['trade_date']}；结算日：{result['settlement_date']}；"
+             f"结算约定：T+{lag}（FederalReserve营业日）。")
+    st.caption("合同计息日不调整；支付日Following，顺延不增加利息。"
+               "结算当天及之前支付的现金流不归本次买方。")
+    totals = result["totals"]
+    amount_columns = st.columns(3)
+    for column, label, key in zip(amount_columns, ["结算全价金额（USD）", "结算净价金额（USD）", "应计利息（USD）"],
+                                  ["dirty_value", "clean_value", "accrued_interest"], strict=True):
+        column.metric(label, f"{totals[key]:,.2f}")
+    risk_columns = st.columns(2)
+    risk_columns[0].metric("参考日现值（USD）", f"{totals['valuation_pv']:,.2f}")
+    risk_columns[1].metric("结算全价 DV01（USD/bp）", f"{totals['dv01']:,.2f}")
+    st.caption("结算全价 = 结算净价 + 应计利息；参考日现值是买方未来现金流在曲线参考日的现值，"
+               "不等于结算日支付金额。DV01固定日期与现金流权属，仅扰动零息曲线。")
+    st.subheader("单债报价与金额")
+    positions = pd.DataFrame([{
+        "日期债券": item["name"], "起息日": item["dated_date"], "合同到期日": item["maturity_date"],
+        "面值（USD）": item["notional"], "全价（每100面值）": item["dirty_price"],
+        "净价（每100面值）": item["clean_price"], "应计（每100面值）": item["accrued_per_100"],
+        "结算全价金额（USD）": item["dirty_value"], "应计利息（USD）": item["accrued_interest"],
+        "结算全价 DV01（USD/bp）": item["dv01"],
+    } for item in result["positions"]])
+    st.dataframe(positions, hide_index=True, key="dated_positions", column_config={
+        name: st.column_config.NumberColumn(format="%.6f" if "100" in name else "%.2f")
+        for name in positions.columns if name not in {"日期债券", "起息日", "合同到期日"}
+    })
+    selected = st.selectbox("查看合同现金流", [item["name"] for item in result["positions"]],
+                            key="dated_bond")
+    position = next(item for item in result["positions"] if item["name"] == selected)
+    cashflows = pd.DataFrame([{
+        "合同计息起日": flow["accrual_start"], "合同计息终日": flow["accrual_end"],
+        "实际支付日": flow["payment_date"], "票息（USD）": flow["coupon_amount"],
+        "本金（USD）": flow["principal_amount"], "支付金额（USD）": flow["total_amount"],
+        "归本次买方": flow["included"],
+        "权属说明": ("归本次买方" if flow["included"] else
+                 "结算当日排除" if flow["payment_date"] == result["settlement_date"] else "结算前支付"),
+        "买方结算现值（USD）": flow["settlement_pv"],
+    } for flow in position["cashflows"]])
+    st.dataframe(cashflows, hide_index=True, key="dated_cashflows", column_config={
+        name: st.column_config.NumberColumn(format="%.2f")
+        for name in cashflows.columns if "USD" in name
+    })
+    figure = go.Figure()
+    for included, label, color in ((True, "归本次买方", "#147D75"),
+                                    (False, "结算当日或之前排除", "#AAB5C2")):
+        rows = cashflows[cashflows["归本次买方"] == included]
+        figure.add_trace(go.Bar(x=rows["实际支付日"], y=rows["支付金额（USD）"],
+                               name=label, marker_color=color))
+    st.plotly_chart(chart_layout(figure, "合同支付金额（USD）", "实际支付日"),
+                    key="dated_cashflow_chart", config={"displayModeBar": False})
+    st.caption("图表和明细保留全部合同现金流；灰色部分不计入本次买方估值。"
+               "金额使用内部全精度计算，展示格式不代表实际结算舍入规则。")
+    with st.expander("日期模型的来源与边界"):
+        for limitation in result["limitations"]:
+            st.markdown(f"- {limitation}")
+        st.json({"calendar": result["calendar"], "conventions": result["conventions"],
+                 "provenance": result["provenance"], "curve": result["config"]["curve"]})
+
+
+def annual_analysis(overview, stress, source_tab, snapshot_summary) -> None:
+    """Render the existing annual model without stopping independent tabs on failure."""
 
     try:
         config = load_config(PROJECT_DIR / "configs/demo.json")
     except (OSError, ValueError, TypeError) as exc:
-        st.error(f"无法读取组合配置：{exc}")
-        st.stop()
+        overview.error(f"无法读取年度组合配置：{exc}")
+        return
 
     curve, provenance = None, None
     with st.sidebar:
-        st.header("分析设置")
+        st.header("年度模型分析设置")
         source = st.selectbox(
             "曲线来源", ["synthetic", "gsw"],
             format_func=lambda value: {"synthetic": "合成曲线 · 离线演示",
@@ -202,16 +302,16 @@ def main() -> None:
                 if not dates:
                     raise ValueError("文件中没有 1–10 年零息率完整且有限的观察日")
             except FileNotFoundError:
-                st.error("未找到 GSW 本地文件。请先运行下载命令，再选择文件和观察日。")
+                overview.error("未找到 GSW 本地文件。请先运行下载命令，再选择文件和观察日。")
                 command = (
                     f"uv --directory {shlex.quote(str(PROJECT_DIR))} run --locked "
                     f"bank-risk fetch-gsw --data-path {shlex.quote(str(path))}"
                 )
-                st.code(command, language="bash")
-                st.stop()
+                overview.code(command, language="bash")
+                return
             except (OSError, ValueError, csv.Error) as exc:
-                st.error(f"GSW 文件无法使用：{exc}")
-                st.stop()
+                overview.error(f"GSW 文件无法使用：{exc}")
+                return
             observation = st.selectbox(
                 "观察日", dates, index=len(dates) - 1, key="observation_date",
                 help="首次选择默认最新有效日；计算使用此处显示的确切日期。",
@@ -220,8 +320,8 @@ def main() -> None:
             try:
                 curve, provenance = load_gsw(path, observation)
             except (OSError, ValueError, csv.Error) as exc:
-                st.error(f"所选 GSW 观察日无法读取：{exc}")
-                st.stop()
+                overview.error(f"所选 GSW 观察日无法读取：{exc}")
+                return
 
         st.divider()
         settings = config["hedging"]
@@ -244,25 +344,21 @@ def main() -> None:
     try:
         result = analyze(config, curve, provenance)
     except (ValueError, TypeError, RuntimeError, OverflowError) as exc:
-        st.error(f"计算未完成：{exc}")
-        st.stop()
-
-    if source == "synthetic":
-        st.info("曲线来源：synthetic（人工构造） · 离线演示，无市场观察日")
-    else:
-        st.info(f"曲线来源：GSW 公开拟合数据 · 实际观察日：{provenance['observation_date']}")
+        overview.error(f"年度模型计算未完成：{exc}")
+        return
 
     risk = result["risk"]
-    st.caption("以下指标属于当前即时分析快照；保留历史研究使用自己的固定估值日与设置。")
-    values = st.columns(3)
-    values[0].metric("原组合模型价值（USD）", f"{risk['value']:,.2f}")
-    values[1].metric("原组合 DV01（USD/bp）", f"{risk['dv01']:,.2f}")
-    values[2].metric("平移久期（年）", "未定义" if risk["duration"] is None
-                     else f"{risk['duration']:.3f}")
-
-    overview, stress, source_tab, research_tab = st.tabs(
-        ["组合概览", "压力与对冲", "来源与口径", "保留历史研究"]
-    )
+    with snapshot_summary:
+        if source == "synthetic":
+            st.info("曲线来源：synthetic（人工构造） · 离线演示，无市场观察日")
+        else:
+            st.info(f"曲线来源：GSW 公开拟合数据 · 实际观察日：{provenance['observation_date']}")
+        st.caption("顶部指标仅属于年度模型即时快照；历史研究与日期化估值各自使用独立输入。")
+        values = st.columns(3)
+        values[0].metric("原组合模型价值（USD）", f"{risk['value']:,.2f}")
+        values[1].metric("原组合 DV01（USD/bp）", f"{risk['dv01']:,.2f}")
+        values[2].metric("平移久期（年）", "未定义" if risk["duration"] is None
+                         else f"{risk['duration']:.3f}")
     methods = result["hedges"]["methods"]
     tenors = result["curve"]["tenors"]
     with overview:
@@ -377,8 +473,22 @@ def main() -> None:
         with st.expander("查看完整输入与来源记录"):
             st.json({"provenance": result["provenance"], "config": result["config"]})
 
+
+
+def main() -> None:
+    st.set_page_config(page_title="固收组合风险 | Bank Quant Lab", page_icon="📊", layout="wide")
+    st.caption("BANK QUANT LAB  /  FIXED INCOME")
+    st.title("固收组合风险与对冲")
+    st.caption("USD 年度模型与日期化半年付息模型 · 连续复利零息曲线 · 非交易回测")
+    snapshot_summary = st.container()
+    overview, stress, source_tab, research_tab, dated_tab = st.tabs(
+        ["组合概览", "压力与对冲", "来源与口径", "保留历史研究", "日期化估值"]
+    )
+    annual_analysis(overview, stress, source_tab, snapshot_summary)
     with research_tab:
         historical_research()
+    with dated_tab:
+        dated_valuation()
 
 
 if __name__ == "__main__":
