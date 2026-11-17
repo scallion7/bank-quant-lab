@@ -96,7 +96,7 @@ A-045的零息风险仍保留，新增报价风险使用独立字段；A-039的�
 | A-058 | 模型压力比较口径 | 同一资产/工具/约束/成本，在每个锚点假设下重算价值、风险及报价口径对冲；同时报告基准头寸固定时的无成本模型价值差与重新优化的头寸/剩余风险。模型差不是时间损益，不把调仓或成本变动混成收益 | semantic | default |
 | A-059 | 入口与schema | dated新增--quote-risk，仅source=treasury可用；analyze_treasury_dated新增include_quote_risk=False保留旧调用。结果嵌套dated_bonds.quote_analysis，基准报价/配置/来源引用同章节，不复制完整现金流/原始文件。UI第五页显式勾选后计算，预算仅作用本页；失败不得展示旧报价计算 | interface | default |
 | A-060 | 离线演示与版本 | demo读取既有模拟组合、使用明确人工平坦4% par向量，内存运行年度/日期/报价流程，stdout摘要而不写报告或网络下载。--version、安装元数据及页面版本一致为1.0.0。保留旧报告章节原engine_version，不能改写为新版本成果 | interface | default |
-| A-061 | 展示交付和依赖 | 继续同一计算库供CLI/Streamlit调用，不另建HTTP服务；新增GitHub Actions源码只做锁定安装、Ruff、离线tests与demo。临时环境复现后删除；README作为唯一演示/简历说明，引用既有证据，不新增报告格式 | interface | default |
+| A-061 | 展示交付和依赖 | 继续同一计算库供CLI/Streamlit调用，不另建HTTP服务；新增GitHub Actions源码只做锁定安装、Ruff、离线tests与demo。临时环境复现后删除；README作为唯一使用与技术说明，引用既有证据，不新增报告格式 | interface | default |
 | A-062 | 证据与研究边界 | 原13个顶层字段除dated_bonds外逐字段保留；不重跑历史研究/benchmark，不再选参数。已用测试区间不重新称未使用；新报价/短端结果只支持同日模型分析。版本升级不代表生产或跨模型认证 | semantic | default |
 | A-063 | 风险诊断门槛 | 直接报价DV01与解析zero风险×J比较，逐元素容限1e−4 USD/bp+1e−5×abs(chain)；步长0.1与1bp比较同级容限。报告实际误差与pass标志，诊断不通过仍展示并告警，不伪装标定失败或隐藏数据；标定本身超过A-041容限则硬失败。小冲击一阶误差不设通用收益判定，只显示实际偏差 | semantic | default |
 

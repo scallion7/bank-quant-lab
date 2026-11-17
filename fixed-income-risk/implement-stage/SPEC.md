@@ -52,7 +52,7 @@ Base commit: `d988f3d76ead0f351b6245ee25e7bd02b96f9f9d`。
 
 Inputs: 既有Treasury par和精确日期、日期资产/工具；离线演示使用明确人工par。原GSW、冻结历史研究与性能数据不变。
 
-Outputs: 唯一analysis.json的dated_bonds新增quote_analysis，含报价DV01、曲线Jacobian交叉校验、步长稳定性、同约束报价对冲及短端假设压力。第五页同源展示；demo内存演示不写结果，CLI版本1.0.0，现有README含演示与可核验简历说明。
+Outputs: 唯一analysis.json的dated_bonds新增quote_analysis，含报价DV01、曲线Jacobian交叉校验、步长稳定性、同约束报价对冲及短端假设压力。第五页同源展示；demo内存演示不写结果，CLI版本1.0.0，现有README含使用步骤与技术验证说明。
 
 Success: `uv run --locked bank-risk dated --source treasury --date 2026-11-13 --quote-risk`、完整pytest/Ruff、离线demo、临时干净环境锁定安装和相同命令、本地界面验证。
 
