@@ -1,21 +1,65 @@
-# 固收组合风险与对冲研究平台 · 1.0.0研究展示版
+# 固收组合风险与对冲研究平台 · 1.1.0研究展示版
 
 围绕“同一预算下如何识别并减少组合期限风险”开发。现已涵盖公开曲线读取、模拟现金流估值、受约束对冲、保留历史情景评价和批量估值基准。实际验收状态见 [开发记录](implement-stage/BUILD_NOTE.md)；长期目标见 [主项目研究](../docs/TOPIC_RESEARCH.md)。
 
-涵盖日期化半年付息、营业日结算、应计利息与净/全价、Treasury公开par报价转换、零息及报价两种风险口径、受约束对冲和短端模型假设分析。原历史研究仍完整保留主方法不优于基线的结果。当前是可复现的模型研究项目，没有真实交易执行或生产风控。
+涵盖日期化半年付息、营业日结算、净/全价、Treasury公开par报价转换、零息及报价风险、受约束对冲和短端假设。增强版补充真实拍卖复核、跨日现金账簿与归因、银行资产负债EVE/NII、可恢复任务和完整日期性能。原历史研究保留主方法不优于基线的结果。当前是可复现的研究展示项目。
 
-完整398项测试和静态检查通过；无原始行情的临时检出与独立环境中，锁定安装及12项离线demo检查亦通过。首版验收与独立审阅记录统一见[开发记录](implement-stage/BUILD_NOTE.md)。原始历史研究与性能结果保持原记录，版本更新不代表重新执行或改写旧研究。
+各版本实际验收、故障测试与独立审阅记录统一见[开发记录](implement-stage/BUILD_NOTE.md)。本轮655项干净环境全量测试、17项最终界面/CLI回归、17项demo检查通过，包含15项真实多进程故障测试。原始历史研究与年度性能结果保持原记录，增强版不会重新选择旧测试期上的策略或将旧加速倍数套用到日期模型。
 
-在本目录使用独立 Python 3.11+ 环境：
+在本目录使用 Linux、本机磁盘和独立 Python 3.11+ 环境：
 
 ```bash
 uv sync --locked
 uv run --locked bank-risk --version
-uv run --locked bank-risk demo
+uv run --locked bank-risk demo --extended
+uv run --locked bank-risk lifecycle
+uv run --locked bank-risk alm
 uv run --locked streamlit run app.py --server.address 127.0.0.1
 ```
 
-`demo`在内存运行完整计算，使用人工零息曲线与明确人工平坦4% par报价，打印核验摘要；不联网、不改配置、不写报告。新克隆无原始行情也可使用。`--project-dir`可指定含configs的项目路径。界面默认使用明确标注的合成曲线，便于离线运行。规范数值结果只写入 [reports/analysis.json](reports/analysis.json)：`analyze` 更新原年度模型快照，`research` 更新历史研究及基准，`dated` 更新日期化估值；各命令保留其他章节。不同章节有独立输入来源，不能混用观察日、估值模型或预算。年度模型配置为 [configs/demo.json](configs/demo.json)，面值以 USD 表示；对冲总规模和单工具上限以百万 USD 面值单位表示。
+`demo`使用人工曲线，在内存打印核验摘要，不联网或写文件；`--extended`再读取相邻ALM子项目配置，核对跨日和资产负债会计恒等式。`--project-dir`可指定本项目路径。新克隆无原始行情也能运行，ALM和跨日命令会生成本地规范结果库。
+
+两种结果各有用途，正文不重复保存：[reports/analysis.json](reports/analysis.json)保留原年度快照、冻结历史研究、旧benchmark与日期结果，旧命令分别更新对应章节；增强功能与队列任务只保存到`reports/results.sqlite`。SQLite任务、输入、结果和尝试记录分表，同一结果正文按hash去重，界面仅引用成功任务。数据库是本机运行产物，不提交Git，干净检出按本页命令重新生成；没有自动快照或JSON导出副本。旧JSON入口用目录锁保护读/合并/原子替换。不同结果来源独立，不能混用观察日或预算。
+
+年度配置见[configs/demo.json](configs/demo.json)，面值以USD计；对冲总规模/单工具上限以百万USD面值计。新增依赖均复用锁文件，SQLite、进程管理和Decimal使用Python标准库。
+
+## 真实拍卖、跨日与银行业务场景
+
+```bash
+uv run --locked bank-risk fetch-auctions
+uv run --locked bank-risk auctions
+uv run --locked bank-risk lifecycle
+uv run --locked bank-risk alm
+uv run --locked bank-risk jobs status
+# 将下面的 1 替换为上条输出中的实际任务ID：只读取stdout，不复制报告
+uv run --locked bank-risk jobs status --job-id 1 --result
+```
+
+真实数据来自[Fiscal Data官方历史拍卖API](https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/od/auctions_query?filter=cusip%3Ain%3A%2891282CMH1%2C91282CLW9%2C912810UE6%29%2Cauction_date%3Agte%3A2025-01-01%2Cauction_date%3Alte%3A2025-01-31&page%5Bsize%5D=100&sort=auction_date)，唯一原始文件为`data/raw/treasury_auctions.json`。固定三次2025年1月拍卖：91282CMH1（2年新券）、91282CLW9（10年续发）、912810UE6（30年续发）；结果保留来源SHA及各官方PDF链接。
+
+转换依据[31 CFR356 Appendix B](https://www.ecfr.gov/current/title-31/subtitle-B/chapter-II/subchapter-A/part-356/appendix-Appendix%20B%20to%20Part%20356)：下一票息前按剩余/完整期间天数比例单利折现，其后半年复利；先将AI/1000按half-up舍入5位，再从dirty中扣减，clean/100舍入6位。三券官方舍入价格与应计均精确匹配。该检验独立于连续零息曲线；30年券只检验合同和收益率转换，不外推现有10年曲线，也不称为二级市场估值验证。
+
+[跨日配置](configs/lifecycle.json)包含12个营业日、票息支付、周末到期顺延、空头、负现金融资、两笔前日决定的调仓和人工曲线冲击。首日是既有持仓；以后先按前日资金率计息、收付息本，再按T+0模型全价交易。逐日保存现金、持仓和财富，并核对：
+
+`财富变动 = 旧持仓 × (票息应计carry + 日期推进/摊回roll + 曲线变化) + 现金利息 − 交易费`。
+
+到期顺延应收在实际支付前保留PV；本金回款是资产转现金，不能直接算收益；空头现金流按符号反转。演示最大归因残差约`2.00e−10 USD`。这是一套可核对的跨日模型账簿，订单按给定输入执行，没有策略寻优、真实融资/滑点或可交易回测结论。
+
+[ALM子项目](../asset-liability/README.md)现在可运行，配置包含固定息贷款、浮息等额本金贷款、固定存款及浮息存款。共享现金流层计算资产PV−负债PV的EVE，以及未来12个月按计息窗口重叠天数计提的NII；采用runoff，到期不续作、不再投资本金。已开始浮息期必须提供已知fixing，未来期用单曲线远期；压力下只重投影未来利率。分别展示重定价缺口、到期本金缺口和±100bp/扭转压力。EVE与NII并用的业务背景可参见[BIS银行账簿利率风险说明](https://www.bis.org/committees/bcbs/basel-framework/standard/srp/31/inforce/2026-01-01/published/2024-07-16)；本项目不实现监管标准化模型或中国银行监管合规证明。
+
+## 持久任务与运行维护
+
+```bash
+uv run --locked bank-risk jobs submit --task alm --config ../asset-liability/configs/book.json
+uv run --locked bank-risk jobs worker --drain
+uv run --locked bank-risk jobs health
+```
+
+同步的`alm/lifecycle/auctions/dated-benchmark`入口也经过同一任务库。相同有效配置、源码/依赖身份和运行标识复用已有任务；显式相同`--idempotency-key`若对应不同输入会拒绝。任务输入保存配置，外部raw只存路径和SHA，执行读取一次bytes后校验并从相同bytes解析。任务期间更新源码会拒绝发布结果；完成修改后重新提交。要明确开启一次独立运行可传`--run-tag`，不是自动创建时间戳副本。
+
+固定任务白名单、不接收shell或动态函数。原子领取递增租约epoch，父进程心跳、独立进程计算、有限超时；失联与暂时I/O错误按1/2/4…秒退避，默认最多3次，输入/数值错误永久失败。只有未过期租约可提交结果；较旧请求晚完成不会覆盖较新成功请求。计算可能重复执行，结果提交受租约约束。Linux父死亡信号与进程组清理计算后代；强杀后再次运行worker可恢复过期任务。UI会区分最新失败/等待请求与此前成功结果。
+
+SQLite使用WAL、FULL同步、外键和10秒busy timeout，每个进程独立连接，计算不占写事务。本机验证SQLite3.53.1；更换环境应运行`jobs health`检查实际版本。WAL应使用包含[官方WAL-reset修复](https://www.sqlite.org/wal.html#the_wal_reset_bug)的版本，并限同一主机的本地文件系统。`-wal/-shm`是SQLite运行状态，不能在运行时手工删掉；它们不是报告备份。不把本地恢复能力等同于多节点高可用、用户认证或生产监控服务。
 
 ## 公开数据
 
@@ -58,7 +102,7 @@ uv run --locked bank-risk dated --source treasury --date 2026-11-13
 - 常规半年应计为`face×coupon/2×已过实际天数/本期实际天数`。遇非营业日延期支付不多计票息。[31 CFR 356.30](https://www.govinfo.gov/content/pkg/CFR-2025-title31-vol2/pdf/CFR-2025-title31-vol2-sec356-30.pdf)；美联储银行的周六节日前周五仍营业，因此不能把它与证券交易日历互换。[美联储营业日说明](https://www.federalreserve.gov/aboutthefed/k8.htm)
 - T+n支持0–5个营业日，默认T+1，属于本模型显式约定；交易日必须为所用结算日历的营业日。结算当日现金流排除，结算需早于未调整到期日。比如示例债2026-11-15合同息日顺延至11-16支付，该票息不归11-16结算买方，应计却已进入11-15起的新计息期。
 - 曲线时间使用ACT/365F、连续复利零息率、线性零息插值。参考日折现因子为1；其余结算/支付日必须处于节点覆盖区间。现有GSW只有1–10年节点，不能直接用于含短期结算及票息的完整日期定价；不会自动平填或外推。
-- 日历由锁文件中的QuantLib1.44提供；票息率允许零、不支持负票息，零息曲线允许负利率。所有计算保留浮点全精度，未实现发行结算舍入、除息窗口、期权、税费、违约或实券报价。日期风险为固定权属/日期下的零息节点冲击；年度和日期模型复用数值求解器，各自独立计算价值与风险，不混入冻结历史实验。
+- 日历由锁文件中的QuantLib1.44提供；票息率允许零、不支持负票息，零息曲线允许负利率。此曲线模型保留浮点全精度，发行报价舍入只在独立auctions模块实现；未建除息窗口、期权、税费或违约。日期风险为固定权属/日期下的零息节点冲击；年度和日期模型复用求解器，各自独立计算，不混入冻结历史实验。
 
 自备曲线使用`source=provided`并填写来源说明，参考日必须等于交易日。非法日期、非营业交易日、stub、到期或覆盖不足均报错并保留既有报告。日期约定集中在A-025–A-037，新增市场曲线与对冲约定见A-038–A-050，不另建重复说明文档。
 
@@ -121,7 +165,7 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run --locked bank-
 
 原始测试情景的资产及每单位工具价值变化仅保存一次，其他方法及敏感性结果由头寸和成本派生。完整排除计数、训练协方差、验证候选、头寸、求解状态、年度结果及区间均在规范JSON的 `historical_study`。区间条件于本次训练及已选参数，未包括训练估计不确定性；这不是逐日交易收益。2021–2024现已使用，后续结果驱动的改进须另定评估协议。
 
-## 批量估值性能
+## 原年度批量估值性能
 
 每组使用训练期前128条冲击，预热后交错计时5次；下表为中位数，批量耗时包含现金流准备。CPU为Xeon Gold 6226R，Python3.11.18/NumPy2.4.6，BLAS/OMP线程变量设为1。实际测量未独占机器，精确耗时会波动。
 
@@ -133,6 +177,16 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run --locked bank-
 
 预定主张C2获本次测量支持。加速来自同币种固定现金流按年度聚合，以及跨情景批量贴现；并非单纯将循环改为向量化。输出为每个情景的**组合总值**，不包含逐债明细，也不适用于有期权现金流。原始计时、准备/已准备重估的分项耗时、环境与容限记录见规范JSON的 `benchmark`。
 
+## 完整日期模型性能
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run --locked bank-risk dated-benchmark
+```
+
+[新性能协议](configs/dated_benchmark.json)在首次正式测量前以`18544ef`冻结：10/50/150只真实不同日期网格的模型债、32个零息情景、3次交错计时及1次预热。编译实际支付日期、现金流权属和零息插值权重，逐债输出全价/净价；参考日/结算/合同/节点网格改变需重新编译。不是年度聚合的替代标签。
+
+完整报价风险还执行相同25次真正的曲线重标定，输出独立平移、11节点报价DV01、Jacobian、解析链式诊断、标定诊断与差分模板；不以少算结果或Jacobian近似替代重标定。先通过每字段绝对加相对误差门，再分别计时准备、已编译贴现、标定、完整风险和包含准备的端到端路径。四条内存路径在独立新进程测峰值RSS，另列编译数组字节数。正式原始计时/误差/环境仅存SQLite的`dated_benchmark`任务，界面“任务与性能”直接读取；README不另复制整套结果。测量应避免本项目其它计算同时运行，仍未独占整台机器。
+
 ## 查看界面
 
 ```bash
@@ -140,6 +194,8 @@ uv run --locked streamlit run app.py --server.address 127.0.0.1
 ```
 
 本地入口为 `http://127.0.0.1:8501`。前三页展示原年度模型；第四页“保留历史研究”读取已保存的冻结结果；第五页“日期化估值”调用独立日期计算，展示合同/支付日、现金流权属与价格，并可选择本地Treasury报价、检查标定曲线与比较日期对冲。日期页自己的预算、成本和来源控件不使用侧栏的年度模型设置；改变合成交易日会保持节点率并重设参考日，明确属于日历情景。用户提供曲线不能在界面自动重标日期。界面只展示，不另存报告或数据副本。
+
+第六至九页分别为“实券复核”“跨日账簿”“资产负债管理”“任务与性能”，只读本地SQLite结果；刷新不会提交或重复计算任务。尚未运行模块时显示对应命令；某模块数据损坏或任务失败不替换成合成成功结果，也不影响其它页面。
 
 ## 代码与验证
 
@@ -155,6 +211,10 @@ uv run --locked streamlit run app.py --server.address 127.0.0.1
 | `src/bank_risk/hedging.py` | 年度/日期共用数值求解器及可选协方差加权目标 |
 | `src/bank_risk/research.py` | 原始日期配对、训练/选择/测试、条件区间和敏感性 |
 | `src/bank_risk/benchmark.py` | 同输出的四条估值路径计时与误差检查 |
+| `src/bank_risk/auctions.py` | 官方实券合同与拍卖收益率/舍入复核 |
+| `src/bank_risk/cashflows.py`、`lifecycle.py`、`alm.py` | 共享现金流、跨日账簿、银行EVE/NII及缺口 |
+| `src/bank_risk/compiled.py`、`dated_benchmark.py` | 异质日期逐债批量重估与完整报价风险性能 |
+| `src/bank_risk/jobs.py`、`operations.py`、`presentation.py` | SQLite任务/租约恢复、CLI运行和只读新页面 |
 | `src/bank_risk/pipeline.py` | 统一分析与规范数值输出 |
 | `src/bank_risk/cli.py`、`app.py` | 命令行与交互入口 |
 | `tests/` | 解析公式、QuantLib参照、数据失败、约束和入口测试 |
@@ -175,6 +235,8 @@ uv run --locked ruff check src tests app.py
 | 4–6分钟 | Treasury模式开启报价分析 | 原始报价到零息节点如何传导；为何两种DV01不同 |
 | 6–8分钟 | 查看短端±25bp假设及固定/重算头寸 | 模型假设能影响什么；模型价值差为何不是交易收益 |
 | 8–10分钟 | 打开冻结历史研究及性能记录 | 如何保留负结果、避免样本泄漏，并公平比较性能 |
+| 10–12分钟 | 实券复核和跨日账簿 | 拍卖收益率规则与曲线贴现为何不同；本金、票息和调仓怎样对账 |
+| 12–15分钟 | ALM及任务页面 | 升息如何分别影响EVE/NII；进程强杀后怎样拒绝旧worker提交 |
 
 全程离线时可先用demo讲解报价计算，再阅读规范报告中的已保存市场结果；市场交互页面需按前述命令准备本地XML。历史页读取已保存结果，演示不需要重新运行research。
 
@@ -182,12 +244,14 @@ uv run --locked ruff check src tests app.py
 
 - 开发Python固收风险与对冲研究平台，实现日期化现金流、营业日结算、净/全价、零息与报价敏感度，以及面值约束和交易成本下的对冲比较。
 - 实现Treasury par报价的项目零息模型标定、重定价诊断与Jacobian风险交叉核验，分析未观测短端假设对估值和对冲的影响。
+- 使用官方新券/续发拍卖数据复核真实合同、收益率转换与发行舍入；开发包含空头、融资和调仓的跨日账簿，逐日核对现金与损益归因。
+- 复用现金流层实现固定/浮息贷款及存款的EVE、12个月runoff NII和期限缺口；以SQLite事务、租约和进程隔离支持幂等任务、故障恢复与追溯。
 - 按训练/验证/测试时间划分开展957个保留历史情景评价，完整披露主方法未优于基线的结果；在已记录硬件和500债券×128情景下，组合总值批量重估实测约130×加速。
 
 证据分别对应规范报告的`dated_bonds`、`historical_study`、`benchmark`。约130×针对同输出的组合总值重估，不包括逐债明细，不写成实盘收益或通用加速承诺。可重点准备：现金流权属、差分符号与单位、报价/零息风险区别、约束与成本、失败情景、样本隔离、性能准备成本七个面试问题。
 
-## 首版交付边界与后续
+## 交付边界与后续
 
-首个展示版本以本地Git标签`fixed-income-v1.0.0`固定。版本号以安装元数据为唯一来源，CLI `--version`与界面一致。根仓库[自动检查配置](../.github/workflows/fixed-income-risk.yml)执行锁定安装、Ruff、离线tests和demo；本地验证结果不冒充远程Actions执行记录。完整示例需要源码仓库中的configs和app，计算库可以通过上述模块接口调用；不额外引入HTTP服务。
+原首版保留本地Git标签`fixed-income-v1.0.0`，本轮1.1.0增强版使用本地标签`bank-quant-v1.1.0`。版本号以安装元数据为唯一来源，CLI与界面一致。根仓库[自动检查配置](../.github/workflows/fixed-income-risk.yml)执行锁定安装、Ruff、离线tests和扩展demo；本地验证不冒充远程Actions执行。完整示例需要源码仓库configs和app；任务运行与旧报告锁以Linux单机为验证范围。
 
-首版交付固收研究与展示功能。资产负债管理先复用曲线/现金流做合同期限缺口及经济价值分析，信用风险先完成贷款时间数据与标签可得性核查；两者仍是独立后续子项目。国内数据、实券、不规则首尾期及动态融资按数据条件和岗位需求扩展。旧测试期已经使用，新的策略研究须另定协议。
+本轮完成前述五项补强。ALM已有可运行合成合同场景；信用风险仍只有研究入口。进一步接近银行生产系统，需要具体岗位的数据条件与业务口径，例如国内实券/二级行情、存款行为及提前偿还、多曲线和更多产品、业务权限与部署运维；这些不由展示版验证替代。旧测试期已经使用，新的策略研究须另定协议。

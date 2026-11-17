@@ -23,6 +23,16 @@ from bank_risk.lifecycle import analyze_lifecycle
 ROOT = Path(__file__).resolve().parents[1]
 APP_PATH = ROOT / "app.py"
 FROZEN_JSON = ROOT / "reports/analysis.json"
+
+
+def test_failed_auction_validation_is_an_error_not_a_success_banner():
+    application = AppTest.from_string(
+        "from bank_risk.presentation import _auctions\n"
+        "_auctions({'passed': False, 'records': []})"
+    ).run()
+    assert not application.exception
+    assert len(application.error) == 1
+    assert not application.success
 CONFIGS = {
     "lifecycle": ROOT / "configs/lifecycle.json",
     "alm": ROOT.parent / "asset-liability/configs/book.json",

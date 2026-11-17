@@ -147,7 +147,7 @@ ALM、信用风险、国内实券接入按既有研究入口推进；不作为�
 | C1 | 实券复核、共享现金流、日期批量定价 | `uv run --locked pytest tests/test_auctions.py tests/test_cashflows.py tests/test_compiled.py` | 通过 |
 | C2 | 跨日现金账簿与资产负债模型 | `uv run --locked pytest tests/test_lifecycle.py tests/test_alm.py` | 通过 |
 | C3 | 可靠任务、日期性能、CLI与界面 | `uv run --locked pytest` | 通过：654项；后加同步异常检查另通过 |
-| C4 | 正式结果、独立审阅、干净环境与文档 | `uv run --locked ruff check src tests app.py` | 待验收 |
+| C4 | 正式结果、独立审阅、干净环境与文档 | `uv run --locked ruff check src tests app.py` | 通过 |
 
 C0已用实际日期估值跑通 submit→spawn进程→事务结果提交→只读结果；临时DB由测试清理。原JSON写入改为稳定目录inode锁，覆盖读取/合并/替换，保留独立未知章节，fsync文件与目录。当前Ruff通过；不将这一纵向检查等同于全部故障恢复验收。
 
@@ -160,3 +160,13 @@ C3整合：同步CLI也经过同一任务库；新增9页展示中的实券/跨�
 C4审阅第一轮：原始JSON回复仅存既有SILENT_ASSUMPTION_SWEEP.json/enhancement_review。审阅指出5项原代码已采用但账本未列的语义，已补A083–087（Source=sweep），未改数值方法；另修正A079的过强失败承诺，并使替换完成后的目录同步异常明确报告“新内容可见、崩溃持久性未确认”。故障注入回归及旧pipeline14项通过。same-family/provisional，不能据此声称整体正确或生产认证。
 
 C3完整重跑654项通过（144.45秒），Ruff通过；新增post-replace故障回归另与pipeline联合14项通过。C4第二轮审阅确认所有发现已解决，semantic_undeclared/stale_rows/bugs均为0，原始回复追加在同一审阅记录；性质仍为same-family/provisional。后续正式性能与干净环境结果待记。
+
+### 增强版最终交付证据
+
+- 正式规范库`reports/results.sqlite`：任务1实券、2跨日、3 ALM、4完整日期性能均首次尝试成功，4份独立结果正文；quick_check=ok，无过期运行任务。结果由C3源码生成，来源/配置/软件身份均存任务元数据；后续唯一产品修改是拍卖失败提示使用error样式，不改计算。
+- 实券唯一raw SHA为`4e68ad2c46557a7ede6148a4a175ba509f5f47f2eea80bd7f1503309bdf88c16`，三次官方舍入全部匹配。跨日12个收盘、2笔交易，最大归因残差约2.00e−10 USD；ALM结果与合同、压力、缺口只存对应DB任务，不另存JSON/图表副本。
+- 正式日期性能按已冻结配置一次完成全部规模，数值等价门全部通过，逐字段最大绝对差不超过2.33e−10。150债×32情景有539个不同支付日，包含编译的逐券情景重估约127.13×、包含编译及25次完整标定的报价风险约15.68×；这些只是本机本次协议结果。12个独立RSS进程已测，数组占用单列；本次新增高水位增长为0，不据此声称没有内存分配或内存改善。全部原始计时、RSS、误差和环境见任务4，未重跑年度benchmark。
+- 对C3提交`5d57a9a`的跟踪源码做临时干净检出，没有原.venv/raw/SQLite；在独立环境从缓存`uv sync --locked --offline`，确认import位于临时检出。Ruff、655项完整测试（150.11秒）、17项扩展demo检查、实际lifecycle/alm任务与DB health全部通过，冻结JSON字节保持；临时环境和检出已删除。
+- 最后将未通过拍卖复核的页面提示从成功样式改为error，补一项回归；当前17项UI/CLI整合测试及Ruff通过。实际本机规范库的AppTest验证9页/9图/24表、无异常，刷新没有新增任务或改写冻结报告；这些统计为默认未开启旧报价分析时的界面。
+- 本机临时HTTP服务health和首页均200，验证后停止。第一次探测受环境HTTP代理影响超时，显式不对127.0.0.1使用代理后正常；没有修改系统代理或应用配置。
+- 原`analysis.json`全部14个顶层字段及文件字节与基线ac7282c相同，SHA为`643cbef601c1e4c39ebe4df953a35e3bede1b117ad2de39d9af08f88d6136517`；旧GSW/Treasury raw SHA保持原值。五项补强均已有实现及验收，无存活占位。保留原1.0.0标签，本轮以本地`bank-quant-v1.1.0`标识；未发布远程仓库或运行远程Actions。

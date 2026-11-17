@@ -67,7 +67,10 @@ def render_extension(name: str) -> None:
 
 
 def _auctions(result):
-    st.success("三次拍卖复核全部通过" if result["passed"] else "请检查未通过的拍卖复核")
+    if result["passed"]:
+        st.success("三次拍卖复核全部通过")
+    else:
+        st.error("拍卖数值复核未通过，请检查价格及应计误差")
     rows = []
     for record in result["records"]:
         quote = record["quote_validation"]
