@@ -55,5 +55,6 @@ A-024是在独立审阅后将代码中已采用的容差补充到本表，未改
 | A-033 | 入口和产物 | CLI dated读取configs/dated_bonds.json、独立dated_bonds章节原子更新；analyze/research/dated互相保留其他章节。第五页在内存算，日期控件改变合成曲线参考日但保持节点率，明确属假设情景，不自动获取行情 | interface | default |
 | A-034 | 依赖和验收 | QuantLib从dev提升runtime用于日历；日程/应计/定价自研，QL Schedule/ActualActual/FixedRateBond/CashFlows仅在测试作参照。解析例子+节假日/EOM/闰年/同日权属+净全价恒等式+参考日折现比对照 | semantic | default |
 | A-035 | 有效日期与失败 | 采用Python date，输入严格ISO YYYY-MM-DD，日期范围1901–2199与QL一致，合同至多100年防无意义日程；不合法日期、非营业交易日、不规则期、到期/覆盖不足或非有限数值明确报错，不静默改值，旧规范报告保留 | semantic | default |
+| A-036 | 金额精度 | 内部使用浮点全精度，展示时格式化；不实现Treasury发行时每1000面值应计保留5位等市场结算舍入，本模型结果不是发行结算账单 | semantic | default |
 
 具体配置可改变债券面值、票息、期限、风险预算和成本；改变以上语义需先更新本表。文件布局与变量命名不作为金融假设重复记录。

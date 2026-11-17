@@ -49,8 +49,8 @@ ASK=never，effort=balanced，assurance=draft；Base commit及语义先记录于
 
 | 阶段 | 功能 | 验收命令 | 状态 |
 |---|---|---|---|
-| D0 | dated入口到独立规范章节，无计算结果占位 | `uv run --locked bank-risk dated` | 待执行 |
-| D1 | 常规半年日程、营业日与应计 | `uv run --locked pytest tests/test_dated.py` | 待执行 |
+| D0 | dated入口到独立规范章节，无计算结果占位 | `uv run --locked bank-risk dated` | 通过 |
+| D1 | 常规半年日程、营业日与应计 | `uv run --locked pytest tests/test_dated.py` | 通过 |
 | D2 | 日期贴现、净/全价与风险、参照校验 | `uv run --locked pytest tests/test_dated.py tests/test_dated_pipeline.py` | 待执行 |
 | D3 | 第五页交互及章节隔离 | `uv run --locked pytest` | 待执行 |
 | D4 | 独立审阅、实测与文档收尾 | `uv run --locked ruff check src tests app.py` | 待执行 |
@@ -58,6 +58,8 @@ ASK=never，effort=balanced，assurance=draft；Base commit及语义先记录于
 ### 执行记录
 
 - 复用调查：现有ZeroCurve、CLI、原子报告写入、Streamlit和已锁定QuantLib可复用；避免新框架。原GSW短端不足，日期模块默认单独明确合成输入。资料核查支持FederalReserve支付营业日及顺延不加息；T+n作为显式模型约定。
+- D0：CLI真实写入原报告dated_bonds章节，status=spine_only、没有占位数值；其他章节保留。命令exit0，提交bf7baef。后续D2替换入口占位。
+- D1：41项日期专门测试、累计199项测试及Ruff通过；3只配置债校验成功，2026-11-13交易/T+1得到2026-11-16结算。QuantLib提升至运行时日历依赖，锁定版本仍为1.44。日程、应计使用自研代码，已对常规例子与QL参照核对。
 
 ## 后续待研究（第三阶段之后）
 

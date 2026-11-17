@@ -13,13 +13,14 @@ dependencies = [
   "pandas>=2.1,<4",
   "streamlit>=1.40,<2",
   "plotly>=5,<7",
+  "QuantLib>=1.44,<2",
 ]
 
 [project.scripts]
 bank-risk = "bank_risk.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8,<10", "ruff>=0.9,<1", "QuantLib>=1.35,<2"]
+dev = ["pytest>=8,<10", "ruff>=0.9,<1"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/bank_risk"]
