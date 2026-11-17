@@ -14,3 +14,6 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+**/reports/results.sqlite
+**/reports/results.sqlite-wal
+**/reports/results.sqlite-shm

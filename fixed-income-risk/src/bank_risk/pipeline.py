@@ -169,11 +169,17 @@ def _atomic_report(report: dict, path: Path) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary_path, path)
-        descriptor = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
+            descriptor = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(descriptor)
+            finally:
+                os.close(descriptor)
+        except OSError as exc:
+            raise RuntimeError(
+                "report replacement completed: new content is visible, but directory sync failed; "
+                "crash durability is uncertain (旧报告已被替换，持久性尚未确认)"
+            ) from exc
     finally:
         if temporary_path is not None:
             temporary_path.unlink(missing_ok=True)

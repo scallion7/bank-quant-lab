@@ -128,3 +128,29 @@ def run_demo(project_dir: Path) -> dict:
         }
     json.dumps(result, allow_nan=False)
     return result
+
+
+def extended_demo(project_dir: Path) -> dict:
+    """Additional synthetic banking-book checks; no database, raw data or writes."""
+    from .alm import analyze_alm
+    from .lifecycle import analyze_lifecycle
+
+    root = Path(project_dir).resolve()
+    lifecycle = analyze_lifecycle(json.loads((root / "configs/lifecycle.json").read_text()))
+    alm = analyze_alm(json.loads((root.parent / "asset-liability/configs/book.json").read_text()))
+    summary, base = lifecycle["summary"], alm["base"]
+    checks = {
+        "daily_cash_identity": summary["max_cash_identity_residual"] < 1e-7,
+        "daily_pnl_identity": summary["max_pnl_identity_residual"] < 1e-7,
+        "period_pnl_matches_wealth": _close(
+            summary["final_wealth"] - summary["initial_wealth"], summary["total_pnl"]),
+        "eve_identity": _close(base["asset_pv"] - base["liability_pv"], base["eve"]),
+        "nii_identity": _close(
+            base["interest_income_12m"] - base["interest_expense_12m"], base["nii_12m"]),
+    }
+    if not all(checks.values()):
+        raise RuntimeError("extended offline demonstration accounting check failed")
+    return {"input_label": "synthetic lifecycle and runoff ALM; not market returns",
+            "checks": checks, "ledger_days": len(lifecycle["ledger"]),
+            "trade_count": len(lifecycle["trades"]), "max_pnl_residual": summary["max_pnl_identity_residual"],
+            "eve": base["eve"], "nii_12m": base["nii_12m"]}

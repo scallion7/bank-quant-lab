@@ -16,6 +16,33 @@ from bank_risk.demo import run_demo
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_extended_demo_default_cwd_uses_adjacent_alm_and_writes_nothing(tmp_path, monkeypatch):
+    from bank_risk.demo import extended_demo
+
+    project = tmp_path / "fixed-income-risk"
+    (project / "configs").mkdir(parents=True)
+    (tmp_path / "asset-liability/configs").mkdir(parents=True)
+    (project / "configs/lifecycle.json").write_bytes((ROOT / "configs/lifecycle.json").read_bytes())
+    (tmp_path / "asset-liability/configs/book.json").write_bytes(
+        (ROOT.parent / "asset-liability/configs/book.json").read_bytes())
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*.json")}
+    monkeypatch.chdir(project)
+    result = extended_demo(Path("."))
+    assert len(result["checks"]) == 5 and all(result["checks"].values())
+    assert result["ledger_days"] == 12 and result["trade_count"] == 2
+    assert before == {p: p.read_bytes() for p in tmp_path.rglob("*.json")}
+    assert not (project / "reports").exists()
+
+
+def test_extended_demo_cli_returns_all_checks():
+    result = subprocess.run([sys.executable, "-m", "bank_risk.cli", "demo", "--extended"],
+                            cwd=ROOT, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    value = json.loads(result.stdout)
+    assert len(value["checks"]) == 12
+    assert len(value["extensions"]["checks"]) == 5
+
+
 @pytest.fixture
 def demo_project(tmp_path):
     """A clean project fixture containing only the two necessary input configs."""

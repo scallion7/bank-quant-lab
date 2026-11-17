@@ -10,10 +10,13 @@ import hashlib
 import json
 import math
 import multiprocessing as mp
+import os
+import signal
 import sqlite3
 import time
 import uuid
 from contextlib import contextmanager
+from importlib.metadata import distributions
 from pathlib import Path
 
 from . import __version__
@@ -33,7 +36,7 @@ def digest(value: str | bytes) -> str:
 def code_identity() -> str:
     """Content identity works for clean archives and uncommitted local development."""
     package = Path(__file__).resolve().parent
-    parts = [__version__]
+    parts = [__version__, sorted((d.metadata["Name"], d.version) for d in distributions())]
     for path in sorted(package.glob("*.py")):
         parts += [path.name, digest(path.read_bytes())]
     lock = package.parents[1] / "uv.lock"
@@ -145,6 +148,7 @@ class JobStore:
         if not isinstance(key, str) or not key.strip():
             raise ValueError("idempotency key must be nonempty text")
         with self.transaction() as conn:
+            stamp = _now(now)
             existing = conn.execute("SELECT * FROM jobs WHERE idempotency_key=?", (key,)).fetchone()
             if existing:
                 if existing["fingerprint"] != fingerprint:
@@ -184,6 +188,7 @@ class JobStore:
         if not isinstance(worker, str) or not worker:
             raise ValueError("worker identity must be nonempty")
         with self.transaction() as conn:
+            stamp = _now(now)
             self._recover(conn, stamp)
             query = "SELECT * FROM jobs WHERE status IN ('queued','retry_wait') AND available_at<=?"
             params = [stamp]
@@ -216,6 +221,7 @@ class JobStore:
         stamp = _now(now)
         _duration(lease_seconds)
         with self.transaction() as conn:
+            stamp = _now(now)
             self._lease(conn, job_id, epoch, stamp)
             conn.execute("UPDATE jobs SET lease_until=? WHERE id=?", (stamp + lease_seconds, job_id))
 
@@ -225,6 +231,7 @@ class JobStore:
         body = canonical(result)
         result_hash, stamp = digest(body), _now(now)
         with self.transaction() as conn:
+            stamp = _now(now)
             row = self._lease(conn, job_id, epoch, stamp)
             conn.execute("INSERT OR IGNORE INTO results VALUES(?,?)", (result_hash, body))
             conn.execute("""UPDATE jobs SET status='succeeded',finished_at=?,lease_until=NULL,
@@ -234,12 +241,15 @@ class JobStore:
             conn.execute("""INSERT INTO section_heads VALUES(?,?)
                 ON CONFLICT(task) DO UPDATE SET job_id=excluded.job_id
                 WHERE excluded.job_id>section_heads.job_id""", (row["task"], job_id))
+            if _now(now) >= row["lease_until"]:
+                raise LeaseLost(f"job {job_id} lease expired before commit")
 
     def fail(self, job_id: int, epoch: int, error: str, *, retryable: bool = False,
              now: float | None = None) -> None:
         stamp = _now(now)
         error = str(error)[:2000]
         with self.transaction() as conn:
+            stamp = _now(now)
             row = self._lease(conn, job_id, epoch, stamp)
             retry = retryable and epoch < row["max_attempts"]
             conn.execute("""UPDATE jobs SET status=?,available_at=?,finished_at=?,lease_until=NULL,
@@ -277,6 +287,12 @@ class JobStore:
         with self.connect() as conn:
             row = conn.execute("SELECT job_id FROM section_heads WHERE task=?", (task,)).fetchone()
             return None if row is None else row[0]
+
+    def latest(self, task: str) -> dict | None:
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM jobs WHERE task=? ORDER BY id DESC LIMIT 1",
+                               (task,)).fetchone()
+            return None if row is None else dict(row)
 
     def health(self) -> dict:
         with self.connect() as conn:
@@ -328,8 +344,25 @@ def execute_task(task: str, payload: dict) -> dict:
     return analyze_dated(payload["config"])
 
 
-def _child(send, task, payload):
+def _child(send, task, payload, expected_code, parent_pid):
     try:
+        # Linux local runner: kill the entire calculation group if its parent
+        # disappears. This also covers benchmark measurement grandchildren.
+        import ctypes
+
+        os.setsid()
+
+        def terminate_group(signum, frame):
+            os.killpg(os.getpgrp(), signal.SIGKILL)
+
+        signal.signal(signal.SIGTERM, terminate_group)
+        libc = ctypes.CDLL(None, use_errno=True)
+        if libc.prctl(1, signal.SIGTERM, 0, 0, 0) != 0:  # PR_SET_PDEATHSIG
+            raise OSError(ctypes.get_errno(), "cannot install parent-death protection")
+        if os.getppid() != parent_pid:
+            terminate_group(None, None)
+        if code_identity() != expected_code:
+            raise ValueError("source/dependency identity changed before child execution")
         send.send((True, execute_task(task, payload), False))
     except Exception as exc:
         send.send((False, f"{type(exc).__name__}: {exc}", isinstance(exc, OSError)))
@@ -351,7 +384,8 @@ def run_one(store: JobStore, *, worker: str | None = None, lease_seconds: float 
         return store.get(claim["id"])
     ctx = mp.get_context("spawn")
     receive, send = ctx.Pipe(duplex=False)
-    process = ctx.Process(target=_child, args=(send, claim["task"], claim["payload"]))
+    process = ctx.Process(target=_child, args=(send, claim["task"], claim["payload"],
+                                              claim["code_hash"], os.getpid()))
     started = time.monotonic()
     heartbeat_at = started + lease_seconds / 3
     try:
@@ -359,12 +393,17 @@ def run_one(store: JobStore, *, worker: str | None = None, lease_seconds: float 
         send.close()
         while True:
             if receive.poll(min(0.1, lease_seconds / 6)):
+                if time.monotonic() - started >= timeout_seconds:
+                    store.fail(*identity, "worker timeout", retryable=True)
+                    break
                 try:
                     okay, result, retryable = receive.recv()
                 except EOFError:
                     store.fail(*identity, "worker process exited without a result", retryable=True)
                 else:
                     if okay:
+                        if claim["code_hash"] != code_identity():
+                            raise ValueError("source/dependency identity changed during execution")
                         store.complete(*identity, result)
                     else:
                         store.fail(*identity, result, retryable=retryable)
@@ -379,8 +418,17 @@ def run_one(store: JobStore, *, worker: str | None = None, lease_seconds: float 
             if not process.is_alive():
                 store.fail(*identity, "worker process crashed", retryable=True)
                 break
+    except LeaseLost:
+        raise
+    except Exception as exc:
+        store.fail(*identity, f"{type(exc).__name__}: {exc}", retryable=isinstance(exc, OSError))
     finally:
         if process.pid is not None:
+            try:
+                # The group can outlive its leader after os._exit or a crash.
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
             if process.is_alive():
                 process.terminate()
             process.join(timeout=5)

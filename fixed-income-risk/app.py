@@ -19,6 +19,7 @@ from bank_risk.data import gsw_dates, load_gsw
 from bank_risk.dated import parse_date
 from bank_risk.dated_pipeline import analyze_dated, analyze_treasury_dated
 from bank_risk.pipeline import analyze
+from bank_risk.presentation import render_extension
 from bank_risk.treasury import treasury_dates
 
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -878,14 +879,19 @@ def main() -> None:
     st.caption("演示路径：先看年度风险与预算，再看日期现金流；有本地 Treasury 文件时，"
                "在日期页选择精确观察日并勾选报价风险，查看曲线传导与短端假设。")
     snapshot_summary = st.container()
-    overview, stress, source_tab, research_tab, dated_tab = st.tabs(
-        ["组合概览", "压力与对冲", "来源与口径", "保留历史研究", "日期化估值"]
+    overview, stress, source_tab, research_tab, dated_tab, auctions, lifecycle, alm, operations = st.tabs(
+        ["组合概览", "压力与对冲", "来源与口径", "保留历史研究", "日期化估值",
+         "实券复核", "跨日账簿", "资产负债管理", "任务与性能"]
     )
     annual_analysis(overview, stress, source_tab, snapshot_summary)
     with research_tab:
         historical_research()
     with dated_tab:
         dated_valuation()
+    for container, name in ((auctions, "auctions"), (lifecycle, "lifecycle"),
+                            (alm, "alm"), (operations, "operations")):
+        with container:
+            render_extension(name)
     st.caption(f"Bank Quant Lab v{__version__} · 研究展示版 · 同日模型分析与历史研究各自独立")
 
 

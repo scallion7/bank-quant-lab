@@ -49,6 +49,8 @@
 
 ## 来源
 
+本协议及上述保留历史结果在1.1.0保持不变。另行增加的异质日期/完整报价风险性能协议见[configs/dated_benchmark.json](../configs/dated_benchmark.json)，在正式执行前以`18544ef`提交。它只比较相同输出的计算耗时/误差/独立进程RSS，不重复使用旧历史区间选择策略；结果唯一保存到`reports/results.sqlite`的dated_benchmark任务，引用而不复制旧benchmark。实际执行状态见BUILD_NOTE。
+
 - [美联储 GSW 数据说明](https://www.federalreserve.gov/data/nominal-yield-curve.htm)：拟合曲线及历史修订边界。
 - [NumPy covariance](https://numpy.org/doc/stable/reference/generated/numpy.cov.html)：样本协方差定义；实际版本以 uv.lock 为准。
 - [arch MovingBlockBootstrap](https://bashtage.github.io/arch/bootstrap/generated/arch.bootstrap.MovingBlockBootstrap.html)：非循环移动区块方法；本项目用 NumPy 明确实现，不额外引入 arch 依赖。

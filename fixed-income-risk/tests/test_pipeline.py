@@ -63,6 +63,30 @@ def test_report_serialization_failure_preserves_previous_file(tmp_path):
     assert path.read_text() == "previous"
 
 
+def test_post_replace_sync_failure_explicitly_reports_publication(tmp_path, monkeypatch):
+    import os
+
+    from bank_risk.pipeline import write_dated_report
+
+    path = tmp_path / "analysis.json"
+    path.write_text('{"existing": true}')
+    original_fsync = os.fsync
+    calls = 0
+
+    def fsync(descriptor):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("injected directory sync failure")
+        return original_fsync(descriptor)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    with pytest.raises(RuntimeError, match="new content is visible"):
+        write_dated_report({"updated": True}, path)
+    assert json.loads(path.read_text()) == {"existing": True, "dated_bonds": {"updated": True}}
+    assert list(tmp_path.iterdir()) == [path]
+
+
 def test_snapshot_and_study_updates_preserve_independent_sections(config, tmp_path):
     path = tmp_path / "analysis.json"
     snapshot = analyze(config)

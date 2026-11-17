@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - "fixed-income-risk/**"
+      - "asset-liability/**"
       - ".github/workflows/fixed-income-risk.yml"
   pull_request:
     paths:
       - "fixed-income-risk/**"
+      - "asset-liability/**"
       - ".github/workflows/fixed-income-risk.yml"
   workflow_dispatch:
 
@@ -35,4 +37,4 @@ jobs:
       - name: Offline tests
         run: uv run --locked pytest
       - name: Offline demonstration
-        run: uv run --locked bank-risk demo
+        run: uv run --locked bank-risk demo --extended

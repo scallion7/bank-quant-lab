@@ -146,9 +146,17 @@ ALM、信用风险、国内实券接入按既有研究入口推进；不作为�
 | C0 | 任务执行入口到唯一SQLite结果、旧报告并发保护 | `uv run --locked pytest tests/test_jobs.py::test_spine_runs_existing_dated_calculation_to_one_durable_result tests/test_pipeline.py` | 通过：14项 |
 | C1 | 实券复核、共享现金流、日期批量定价 | `uv run --locked pytest tests/test_auctions.py tests/test_cashflows.py tests/test_compiled.py` | 通过 |
 | C2 | 跨日现金账簿与资产负债模型 | `uv run --locked pytest tests/test_lifecycle.py tests/test_alm.py` | 通过 |
-| C3 | 可靠任务、日期性能、CLI与界面 | `uv run --locked pytest` | 实现中 |
+| C3 | 可靠任务、日期性能、CLI与界面 | `uv run --locked pytest` | 通过：654项；后加同步异常检查另通过 |
 | C4 | 正式结果、独立审阅、干净环境与文档 | `uv run --locked ruff check src tests app.py` | 待验收 |
 
 C0已用实际日期估值跑通 submit→spawn进程→事务结果提交→只读结果；临时DB由测试清理。原JSON写入改为稳定目录inode锁，覆盖读取/合并/替换，保留独立未知章节，fsync文件与目录。当前Ruff通过；不将这一纵向检查等同于全部故障恢复验收。
 
 C1/C2：与C0及旧pipeline累计213项测试通过。三次官方拍卖六位clean/五位AI精确匹配，raw SHA见唯一原始文件；新compiled逐债路径与原日期/报价风险等价。现金流层支持到期顺延应收，生命周期日账与ALM均已从配置贯通。性能协议configs/dated_benchmark.json先提交冻结，再正式测时；小规模测试属于实现校验，不是正式速度结论。
+
+C3整合：同步CLI也经过同一任务库；新增9页展示中的实券/跨日/ALM/任务性能四页，页面刷新只读取结果。16项实际CLI/AppTest检查通过，15项真实多进程故障测试通过。故障注入发现并修复：非JSON结果未正确终止、宿主死亡后计算/后代残留、SQLite锁等待期间租约过期仍可提交、近期100任务截断隐藏某模块最新失败提示。基准模块46项检查通过；正式性能尚待最终执行。扩展demo增加5项会计检查，与既有12项全部通过。
+
+完整回归首轮635通过、1项测试启动时序失败：1秒超时在整套并发进程负载下可能发生于计算子进程进入测试阶段前。将该故障测试的总启动/运行余量改为5秒（仍核对运行中忽略SIGTERM的进程被强停），后续43项相关回归通过。没有放宽数值/租约语义或正式任务默认超时。
+
+C4审阅第一轮：原始JSON回复仅存既有SILENT_ASSUMPTION_SWEEP.json/enhancement_review。审阅指出5项原代码已采用但账本未列的语义，已补A083–087（Source=sweep），未改数值方法；另修正A079的过强失败承诺，并使替换完成后的目录同步异常明确报告“新内容可见、崩溃持久性未确认”。故障注入回归及旧pipeline14项通过。same-family/provisional，不能据此声称整体正确或生产认证。
+
+C3完整重跑654项通过（144.45秒），Ruff通过；新增post-replace故障回归另与pipeline联合14项通过。C4第二轮审阅确认所有发现已解决，semantic_undeclared/stale_rows/bugs均为0，原始回复追加在同一审阅记录；性质仍为same-family/provisional。后续正式性能与干净环境结果待记。

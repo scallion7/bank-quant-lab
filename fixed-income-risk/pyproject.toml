@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "bank-fixed-income-risk"
-version = "1.0.0"
+version = "1.1.0"
 description = "Reproducible fixed-income valuation, risk and constrained model hedging"
 requires-python = ">=3.11"
 dependencies = [

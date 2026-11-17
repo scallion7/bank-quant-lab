@@ -3,12 +3,14 @@
 import argparse
 import hashlib
 import json
+import sqlite3
 from pathlib import Path
 
 from . import __version__
 from .config import load_config
 from .core import ZeroCurve
 from .data import fetch_gsw, load_gsw
+from .operations import add_arguments, handle
 from .pipeline import (
     analyze,
     check_study_protocol,
@@ -24,6 +26,7 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     demo = sub.add_parser("demo", help="只读离线演示：人工曲线、报价风险与模型假设，不写报告")
     demo.add_argument("--project-dir", type=Path, default=Path("."), help="包含configs的项目目录")
+    demo.add_argument("--extended", action="store_true", help="额外只读演示跨日账簿及相邻ALM子项目")
     analysis = sub.add_parser("analyze", help="估值、风险和情景分析")
     analysis.add_argument("--config", type=Path, default=Path("configs/demo.json"))
     analysis.add_argument("--output", type=Path, default=Path("reports/analysis.json"))
@@ -46,12 +49,20 @@ def main() -> None:
     dated.add_argument("--date", help="Treasury精确观察日，同时作为日期化交易日")
     dated.add_argument("--treasury-path", type=Path, default=Path("data/raw/treasury_par.xml"))
     dated.add_argument("--quote-risk", action="store_true", help="重标定报价风险和短端假设分析，仅Treasury")
+    add_arguments(sub)
     args = parser.parse_args()
     try:
+        if handle(args):
+            return
         if args.command == "demo":
             from .demo import run_demo
 
-            print(json.dumps(run_demo(args.project_dir), ensure_ascii=False, indent=2, allow_nan=False))
+            result = run_demo(args.project_dir)
+            if args.extended:
+                from .demo import extended_demo
+
+                result["extensions"] = extended_demo(args.project_dir)
+            print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
             return
         if args.command == "fetch-treasury":
             from .treasury import fetch_treasury
@@ -117,7 +128,7 @@ def main() -> None:
                 raise ValueError("--date is only valid with --source gsw")
             report = analyze(config)
         write_report(report, args.output)
-    except (OSError, ValueError, TypeError, RuntimeError) as exc:
+    except (OSError, ValueError, TypeError, RuntimeError, sqlite3.Error) as exc:
         parser.exit(2, f"分析失败：{exc}\n")
     print(f"已写入 {args.output}；来源={report['provenance']['source']}，"
           f"价值={report['portfolio']['value']:,.2f} USD")
