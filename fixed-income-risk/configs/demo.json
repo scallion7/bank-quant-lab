@@ -1,0 +1,24 @@
+{
+  "portfolio_name": "USD simulated annual-coupon portfolio",
+  "currency": "USD",
+  "synthetic_curve": {
+    "tenors": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    "rates": [0.041, 0.0405, 0.0402, 0.0403, 0.0405, 0.0408, 0.0412, 0.0417, 0.0423, 0.043]
+  },
+  "bonds": [
+    {"name": "Bond-3Y", "maturity": 3, "coupon_rate": 0.04, "notional": 1000000},
+    {"name": "Bond-7Y", "maturity": 7, "coupon_rate": 0.045, "notional": 1500000},
+    {"name": "Bond-10Y", "maturity": 10, "coupon_rate": 0.035, "notional": 1000000}
+  ],
+  "hedge_bonds": [
+    {"name": "Hedge-2Y", "maturity": 2, "coupon_rate": 0.04, "notional": 1000000},
+    {"name": "Hedge-5Y", "maturity": 5, "coupon_rate": 0.04, "notional": 1000000},
+    {"name": "Hedge-10Y", "maturity": 10, "coupon_rate": 0.04, "notional": 1000000}
+  ],
+  "hedging": {
+    "gross_limit": 3.0,
+    "per_instrument_limit": 1.5,
+    "cost_bps": 2.0,
+    "ridge": 0.0001
+  }
+}

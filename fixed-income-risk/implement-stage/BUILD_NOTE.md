@@ -1,0 +1,30 @@
+# 开发记录
+
+阶段目标及输出契约见 [SPEC.md](SPEC.md)，金融语义见 [ASSUMPTIONS.md](ASSUMPTIONS.md)。只在这里记录执行和待办，不复制研究报告或数值结果。
+
+| 阶段 | 功能 | 验收命令 | 类型 | 状态 |
+|---|---|---|---|---|
+| F0 | CLI到规范产物的可运行入口 | `uv run bank-risk analyze` | MUST | 通过 |
+| F1 | 曲线、现金流、估值、敏感度与情景 | `uv run pytest tests/test_core.py` | MUST | 待开始 |
+| F2 | GSW下载/读取与真实数据分析 | `uv run pytest tests/test_data.py tests/test_pipeline.py` | MUST | 待开始 |
+| F3 | 同约束下的三种对冲对照 | `uv run pytest tests/test_hedging.py` | MUST | 待开始 |
+| F4 | 本地交互演示与整体复现 | `uv run --locked pytest` | MUST | 待开始 |
+
+## 执行记录
+
+- 运行前：已有仓库无提交，Base commit为unborn HEAD；未改动其他既有项目。采用 balanced/never，最多5个阶段，阶段失败最多5次修复，独立假设复核最多2轮。
+
+- F0：`uv sync`、`uv run --locked bank-risk analyze` 均exit 0；入口写入 `reports/analysis.json`，明确为spine_only且没有估值数字。安装与环境仅作用于当前子项目。
+
+- Git 未设置用户身份，首次提交未成功；后续仅在本次提交命令使用明确的 Codex agent 身份，不修改用户全局或仓库身份配置。
+
+## 后续阶段
+
+- 预先冻结开发/保留历史情景划分、时间相关不确定性分析与对冲结论。
+- 短端数据、实际付息日历、真实可交易工具与融资条件。
+- 估值批处理性能基准及更完整服务接口。
+- 信用风险与资产负债管理按各自入口逐步研究。
+
+## 阻碍
+
+暂无。

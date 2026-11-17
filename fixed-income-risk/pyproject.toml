@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "bank-fixed-income-risk"
+version = "0.1.0"
+description = "Reproducible fixed-income valuation, risk and constrained model hedging"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26,<3",
+  "scipy>=1.11,<2",
+  "pandas>=2.1,<4",
+  "streamlit>=1.40,<2",
+  "plotly>=5,<7",
+]
+
+[project.scripts]
+bank-risk = "bank_risk.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.9,<1", "QuantLib>=1.35,<2"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bank_risk"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
