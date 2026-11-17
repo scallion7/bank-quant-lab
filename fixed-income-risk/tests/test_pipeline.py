@@ -52,6 +52,21 @@ def test_report_serialization_failure_preserves_previous_file(tmp_path):
     assert path.read_text() == "previous"
 
 
+def test_net_scenario_pnl_subtracts_cost_exactly_once(config):
+    report = analyze(config)
+    for row in report["scenarios"]:
+        assert row["methods"]["none"]["gross_pnl"] == row["unhedged_pnl"]
+        assert row["methods"]["none"]["net_pnl"] == row["unhedged_pnl"]
+        for method, result in row["methods"].items():
+            assert result["gross_pnl"] - result["net_pnl"] == pytest.approx(
+                report["hedges"]["methods"][method]["cost"]
+            )
+    row = report["scenarios"][0]
+    assert abs(row["second_order_pnl"] - row["unhedged_pnl"]) < abs(
+        row["first_order_pnl"] - row["unhedged_pnl"]
+    )
+
+
 @pytest.mark.parametrize("bad", [True, "0.04", float("nan"), -0.01])
 def test_invalid_coupon_is_rejected(config, bad):
     config["bonds"][0]["coupon_rate"] = bad

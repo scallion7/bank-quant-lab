@@ -206,7 +206,23 @@
         100.00000000000001,
         100.00000000000001
       ],
-      "unhedged_pnl": -187352.50774165848
+      "unhedged_pnl": -187352.50774165848,
+      "first_order_pnl": -194128.10044223446,
+      "second_order_pnl": -187169.83849493312,
+      "methods": {
+        "none": {
+          "gross_pnl": -187352.50774165848,
+          "net_pnl": -187352.50774165848
+        },
+        "parallel": {
+          "gross_pnl": -11121.244007794885,
+          "net_pnl": -11721.244007794885
+        },
+        "key_rate": {
+          "gross_pnl": -105251.31673826238,
+          "net_pnl": -105493.99767190257
+        }
+      }
     },
     {
       "name": "parallel_down_100bp",
@@ -222,7 +238,23 @@
         -100.00000000000001,
         -100.00000000000001
       ],
-      "unhedged_pnl": 201277.05321830418
+      "unhedged_pnl": 201277.05321830418,
+      "first_order_pnl": 194128.10044223446,
+      "second_order_pnl": 201086.3623895358,
+      "methods": {
+        "none": {
+          "gross_pnl": 201277.05321830418,
+          "net_pnl": 201277.05321830418
+        },
+        "parallel": {
+          "gross_pnl": 10982.267943603103,
+          "net_pnl": 10382.267943603103
+        },
+        "key_rate": {
+          "gross_pnl": 111458.79397908268,
+          "net_pnl": 111216.11304544249
+        }
+      }
     },
     {
       "name": "steepener",
@@ -238,7 +270,23 @@
         38.888888888888864,
         49.99999999999997
       ],
-      "unhedged_pnl": -35072.11717036972
+      "unhedged_pnl": -35072.11717036972,
+      "first_order_pnl": -35994.221935038375,
+      "second_order_pnl": null,
+      "methods": {
+        "none": {
+          "gross_pnl": -35072.11717036972,
+          "net_pnl": -35072.11717036972
+        },
+        "parallel": {
+          "gross_pnl": 7985.64483185549,
+          "net_pnl": 7385.64483185549
+        },
+        "key_rate": {
+          "gross_pnl": -2700.1203172923124,
+          "net_pnl": -2942.801250932506
+        }
+      }
     },
     {
       "name": "flattener",
@@ -254,13 +302,134 @@
         -38.888888888888864,
         -49.99999999999997
       ],
-      "unhedged_pnl": 36943.59507630672
+      "unhedged_pnl": 36943.59507630672,
+      "first_order_pnl": 35994.221935038375,
+      "second_order_pnl": null,
+      "methods": {
+        "none": {
+          "gross_pnl": 36943.59507630672,
+          "net_pnl": 36943.59507630672
+        },
+        "parallel": {
+          "gross_pnl": -8615.060820977902,
+          "net_pnl": -9215.060820977902
+        },
+        "key_rate": {
+          "gross_pnl": 2841.584643438131,
+          "net_pnl": 2598.9037097979376
+        }
+      }
     }
   ],
-  "hedges": {},
+  "hedges": {
+    "instruments": [
+      "Hedge-2Y",
+      "Hedge-5Y",
+      "Hedge-10Y"
+    ],
+    "unit_notional": 1000000.0,
+    "risk_matrix_rank": 3,
+    "condition_number": 3.3679157859793993,
+    "methods": {
+      "none": {
+        "weights": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gross_notional": 0.0,
+        "cost": 0.0,
+        "cash_position": 0.0,
+        "residual_key_rate_dv01": [
+          13.642117855837569,
+          26.066998629365116,
+          299.2021205406636,
+          34.13448260258883,
+          40.662270984845236,
+          46.458583338651806,
+          805.9891867896076,
+          19.113991704536602,
+          20.40652455482632,
+          635.6047274218872
+        ],
+        "residual_dv01": 1941.2810044223443,
+        "solver": {
+          "success": true,
+          "message": "Unhedged baseline; no optimization",
+          "iterations": 0,
+          "max_constraint_violation": 0.0
+        },
+        "objective": 0.9999999999999998,
+        "objective_risk_metric": "key_rate"
+      },
+      "parallel": {
+        "weights": [
+          -8.326672684688674e-17,
+          -1.5,
+          -1.5
+        ],
+        "gross_notional": 3000000.0,
+        "cost": 600.0,
+        "cash_position": 2840297.4161966834,
+        "residual_key_rate_dv01": [
+          2.1540186087950133,
+          4.115841888880809,
+          267.7760772454203,
+          -5.827838493190939,
+          -601.9999631164537,
+          19.263315042830072,
+          775.8117445385433,
+          -13.65285121742636,
+          -14.576088967645774,
+          -322.40819506923435
+        ],
+        "residual_dv01": 110.65606045996537,
+        "solver": {
+          "success": true,
+          "message": "Optimization terminated successfully",
+          "iterations": 9,
+          "max_constraint_violation": 0.0
+        },
+        "objective": 0.003878724157706256,
+        "objective_risk_metric": "parallel"
+      },
+      "key_rate": {
+        "weights": [
+          -0.09365504191672584,
+          -0.07762227375216418,
+          -1.0421273525320771
+        ],
+        "gross_notional": 1213404.6682009671,
+        "cost": 242.68093364019342,
+        "cash_position": 1132270.4634234062,
+        "residual_key_rate_dv01": [
+          8.995546770798418,
+          0.056482403520917046,
+          287.4723537955166,
+          19.218551231744012,
+          -7.899294276948517,
+          27.564628038302317,
+          785.0233614567468,
+          -3.650823805529857,
+          -3.8977010550581355,
+          -29.97625298290643
+        ],
+        "residual_dv01": 1082.9068515757212,
+        "solver": {
+          "success": true,
+          "message": "Optimization terminated successfully",
+          "iterations": 24,
+          "max_constraint_violation": 1.3877787807814457e-17
+        },
+        "objective": 0.6099644931254602,
+        "objective_risk_metric": "key_rate"
+      }
+    }
+  },
   "limitations": [
     "模拟USD年付息现金流，付息后估值；无实际结算、应计利息及短端外推",
     "瞬时全量重估情景，不是持有期投资收益或真实可执行交易回测",
-    "尚未进行保留历史情景评估，不支持对冲方法跨时期有效性结论"
+    "尚未进行保留历史情景评估，不支持对冲方法跨时期有效性结论",
+    "对冲工具为模型现金流；成本为配置假设；融资现金在瞬时冲击中不变"
   ]
 }

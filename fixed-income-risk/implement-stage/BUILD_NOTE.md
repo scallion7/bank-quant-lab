@@ -7,7 +7,7 @@
 | F0 | CLI到规范产物的可运行入口 | `uv run bank-risk analyze` | MUST | 通过 |
 | F1 | 曲线、现金流、估值、敏感度与情景 | `uv run pytest tests/test_core.py` | MUST | 通过 |
 | F2 | GSW下载/读取与真实数据分析 | `uv run pytest tests/test_data.py tests/test_pipeline.py` | MUST | 通过 |
-| F3 | 同约束下的三种对冲对照 | `uv run pytest tests/test_hedging.py` | MUST | 待开始 |
+| F3 | 同约束下的三种对冲对照 | `uv run pytest tests/test_hedging.py` | MUST | 通过 |
 | F4 | 本地交互演示与整体复现 | `uv run --locked pytest` | MUST | 待开始 |
 
 ## 执行记录
@@ -21,6 +21,8 @@
 - F1：`uv run --locked pytest tests/test_core.py` 34项通过；CLI真实计算完成且F0占位已移除。包括解析定价、负利率、敏感度汇总与QuantLib现金流参照；未据此宣称市场准确度。
 
 - F2：全量70项测试通过；合成和GSW(2026-11-06)均已端到端计算，静态检查通过。真实下载首次403，添加明确客户端User-Agent后成功；有效1–10Y日期13,778条。规范原始文件为data/raw/gsw.csv，数值报告继续覆盖同一路径，无临时残留。
+
+- F3：对冲模块20项专门测试通过；完整91项测试通过，合成与GSW两种CLI路径及静态检查通过。已实现同约束三种对照、净情景损益、成本/融资口径、求解失败与秩诊断；没有对冲优越性或保留历史样本结论。
 
 ## 后续阶段
 

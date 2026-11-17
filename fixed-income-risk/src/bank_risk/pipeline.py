@@ -10,6 +10,7 @@ import numpy as np
 from . import __version__
 from .config import validate_config
 from .core import Bond, ZeroCurve, portfolio_risk, portfolio_value, price, scenarios
+from .hedging import optimize_hedges
 
 
 def analyze(config: dict, curve: ZeroCurve | None = None, provenance: dict | None = None) -> dict:
@@ -24,12 +25,32 @@ def analyze(config: dict, curve: ZeroCurve | None = None, provenance: dict | Non
         raise ValueError("An external curve requires source provenance")
     bonds = [Bond(**item) for item in config["bonds"]]
     risk = portfolio_risk(bonds, curve)
+    hedge_bonds = [Bond(**item) for item in config["hedge_bonds"]]
+    hedges = optimize_hedges(bonds, hedge_bonds, curve, config["hedging"])
+    hedge_values = np.array([price(bond, curve) for bond in hedge_bonds])
     scenario_rows = []
     for name, shocked in scenarios(curve).items():
+        shifts = (np.array(shocked.rates) - np.array(curve.rates)) * 10000
+        unhedged_pnl = portfolio_value(bonds, shocked) - risk["value"]
+        hedge_changes = np.array([price(bond, shocked) for bond in hedge_bonds]) - hedge_values
+        method_pnl = {}
+        for method, result in hedges["methods"].items():
+            gross_pnl = unhedged_pnl + float(np.dot(result["weights"], hedge_changes))
+            method_pnl[method] = {"gross_pnl": gross_pnl, "net_pnl": gross_pnl - result["cost"]}
+        parallel = bool(np.allclose(shifts, shifts[0], rtol=0, atol=1e-10))
+        first_order = -float(np.dot(risk["key_rate_dv01"], shifts))
+        if parallel:
+            first_order = -risk["dv01"] * float(shifts[0])
         scenario_rows.append({
             "name": name,
-            "shock_bps": ((np.array(shocked.rates) - np.array(curve.rates)) * 10000).tolist(),
-            "unhedged_pnl": portfolio_value(bonds, shocked) - risk["value"],
+            "shock_bps": shifts.tolist(),
+            "unhedged_pnl": unhedged_pnl,
+            "first_order_pnl": first_order,
+            "second_order_pnl": (
+                first_order + 0.5 * risk["value"] * risk["convexity"] * (shifts[0] * 1e-4) ** 2
+                if parallel else None
+            ),
+            "methods": method_pnl,
         })
     return {
         "schema_version": 1,
@@ -47,11 +68,12 @@ def analyze(config: dict, curve: ZeroCurve | None = None, provenance: dict | Non
         },
         "risk": risk,
         "scenarios": scenario_rows,
-        "hedges": {},
+        "hedges": hedges,
         "limitations": [
             "模拟USD年付息现金流，付息后估值；无实际结算、应计利息及短端外推",
             "瞬时全量重估情景，不是持有期投资收益或真实可执行交易回测",
             "尚未进行保留历史情景评估，不支持对冲方法跨时期有效性结论",
+            "对冲工具为模型现金流；成本为配置假设；融资现金在瞬时冲击中不变",
         ],
     }
 
