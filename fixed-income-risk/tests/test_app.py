@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from bank_risk import __version__
 from bank_risk.config import load_dated_config
 from bank_risk.dated_pipeline import analyze_treasury_dated
 from bank_risk.treasury import PAR_NODES
@@ -565,3 +566,182 @@ def test_dated_single_instrument_limit_is_applied_without_changing_annual_budget
     positions = dataframe_with(dated, "日期对冲工具")
     assert np.all(positions.drop(columns="日期对冲工具").to_numpy() == 0)
     assert dataframe_with(application, "总对冲面值（百万 USD）")["总对冲面值（百万 USD）"].max() > 0
+
+
+def enable_quote_risk(path):
+    application = use_treasury(app(), path)
+    return application.checkbox(key="dated_quote_risk").check().run()
+
+
+def has_quote_results(application):
+    return any("报价资产组合 DV01（USD/bp）" in item.value.columns
+               for item in tab(application, "日期化估值").dataframe)
+
+
+def test_quote_checkbox_is_explicit_and_source_switch_removes_results(treasury_file, monkeypatch):
+    import bank_risk.quote_analysis as module
+
+    original = module.analyze_quotes
+    calls = []
+
+    def measured(config, quotes):
+        calls.append(config["trade_date"])
+        return original(config, quotes)
+
+    monkeypatch.setattr(module, "analyze_quotes", measured)
+    path = treasury_file()
+    application = use_treasury(app(), path)
+    assert not application.checkbox(key="dated_quote_risk").value
+    assert not calls and not has_quote_results(application)
+    application.checkbox(key="dated_quote_risk").check().run()
+    assert not application.exception and not tab(application, "日期化估值").error
+    assert calls == ["2026-11-13"] and has_quote_results(application)
+    application.checkbox(key="dated_quote_risk").uncheck().run()
+    assert not has_quote_results(application) and len(calls) == 1
+    application.checkbox(key="dated_quote_risk").check().run()
+    application.selectbox(key="dated_source").select("config").run()
+    assert not has_quote_results(application) and len(calls) == 2
+    assert not any(widget.key == "dated_quote_risk" for widget in application.checkbox)
+    application.session_state["dated_treasury_path"] = str(path)
+    application.selectbox(key="dated_source").select("treasury").run()
+    assert not application.checkbox(key="dated_quote_risk").value
+    assert len(calls) == 2 and not has_quote_results(application)
+
+
+def test_quote_risks_jacobian_and_model_comparison_use_real_current_outputs(treasury_file):
+    path = treasury_file()
+    application = enable_quote_risk(path)
+    dated = tab(application, "日期化估值")
+    assert not application.exception and not dated.error
+    expected = analyze_treasury_dated(load_dated_config(DATED_CONFIG_PATH), "2026-11-13", path,
+                                      include_quote_risk=True)
+    quote = expected["quote_analysis"]
+    risks = dataframe_with(dated, "报价资产组合 DV01（USD/bp）")
+    assert len(risks) == 11
+    np.testing.assert_allclose(risks["报价资产组合 DV01（USD/bp）"], quote["totals"]["quote_dv01"])
+    residuals = dataframe_with(dated, "报价剩余节点 DV01（USD/bp）")
+    assert set(residuals["报价头寸来源"]) == {"报价风险优化", "既有零息风险优化"}
+    zero = residuals[(residuals["报价头寸来源"] == "既有零息风险优化") &
+                     (residuals["报价残余方案"] == "关键期限风险对冲")]
+    matrix = np.array([item["quote_dv01"] for item in quote["unit_hedge_positions"]]).T
+    mapped = quote["totals"]["quote_dv01"] + matrix @ expected["hedging"]["methods"]["key_rate"]["weights"]
+    np.testing.assert_allclose(zero["报价剩余节点 DV01（USD/bp）"], mapped)
+    figures = [json.loads(chart.proto.spec) for chart in dated.get("plotly_chart")]
+    heatmap = next(trace for figure in figures for trace in figure["data"] if trace["type"] == "heatmap")
+    assert np.shape(heatmap["z"]) == (12, 11)
+    np.testing.assert_allclose(heatmap["z"], quote["zero_jacobian"])
+    assert heatmap["y"][0] == "1日（推导）"
+    assert any("∂zero小数 / ∂par小数" in item.value for item in dated.caption)
+    diagnostics = dataframe_with(dated, "报价诊断步长（bp）")
+    assert sorted(diagnostics["报价诊断步长（bp）"].unique()) == [.1, .5, 1.]
+    assert len(diagnostics) == 9 and diagnostics["报价诊断通过"].all()
+    model = dataframe_with(dated, "模型资产价值差（USD）")
+    assert model["模型锚点利差（bp）"].tolist() == [-25., 25.]
+    np.testing.assert_allclose(model["模型资产价值差（USD）"],
+                               [case["asset_value_difference"] for case in quote["model_sensitivity"]["cases"]])
+    assert len(dataframe_with(dated, "模型重优化工具")) == 6
+    assert len(dataframe_with(dated, "模型重优化报价期限（年）")) == 22
+    scenarios = dataframe_with(dated, "报价全量减一阶（USD）")
+    assert len(scenarios) == 18
+    np.testing.assert_allclose(scenarios["报价毛损益（USD）"] - scenarios["报价一阶毛损益（USD）"],
+                               scenarios["报价全量减一阶（USD）"])
+
+
+def test_failed_quote_diagnostics_warn_without_hiding_actual_results(treasury_file, monkeypatch):
+    import bank_risk.quote_analysis as module
+
+    original = module.analyze_quotes
+
+    def failed_diagnostic(config, quotes):
+        result = original(config, quotes)
+        result["diagnostics_passed"] = False
+        result["step_diagnostics"][0]["chain_check"].update(
+            passed=False, max_absolute_error=123., max_tolerance_ratio=456.)
+        return result
+
+    monkeypatch.setattr(module, "analyze_quotes", failed_diagnostic)
+    application = enable_quote_risk(treasury_file())
+    dated = tab(application, "日期化估值")
+    assert not application.exception and not dated.error
+    assert any("报价风险数值诊断未通过" in item.value for item in dated.warning)
+    diagnostics = dataframe_with(dated, "报价诊断步长（bp）")
+    failed = diagnostics[~diagnostics["报价诊断通过"]]
+    assert failed["报价最大绝对误差（USD/bp）"].tolist() == [123.]
+    assert failed["报价最大误差/容限"].tolist() == [456.]
+    assert has_quote_results(application)
+
+
+def test_negative_par_stress_is_unavailable_without_fabricated_pnl(treasury_file):
+    application = enable_quote_risk(treasury_file([("2026-11-13", 0.)]))
+    dated = tab(application, "日期化估值")
+    assert not application.exception and not dated.error
+    warnings = [item.value for item in dated.warning if "不可计算" in item.value]
+    assert len(warnings) == 4  # Three stress cases and the small twist would cross zero.
+    assert all("负par" in item for item in warnings)
+    scenarios = dataframe_with(dated, "报价毛损益（USD）")
+    assert set(scenarios["报价情景"]) == {"报价平移 +25bp", "报价平移 +1bp"}
+    assert len(scenarios) == 6 and not scenarios.isna().any().any()
+    templates = dataframe_with(dated, "报价校准步长（bp）")
+    assert (templates["报价平移差分"] == "二阶前向差分").all()
+
+
+def test_quote_budget_cost_recompute_without_writing_or_changing_other_pages(
+    treasury_file, saved_report, research_report
+):
+    path = treasury_file()
+    before_input, before_config, before_report = path.read_bytes(), DATED_CONFIG_PATH.read_bytes(), saved_report["text"]
+    application = enable_quote_risk(path)
+    annual = dataframe_with(application, "净损益（USD）").copy()
+    before = dataframe_with(application, "报价净损益（USD）").copy()
+    application.number_input(key="dated_cost_bps").set_value(30.).run()
+    dated = tab(application, "日期化估值")
+    assert not application.exception and not dated.error
+    scenarios = dataframe_with(dated, "报价净损益（USD）")
+    assert not np.allclose(before["报价净损益（USD）"], scenarios["报价净损益（USD）"])
+    costs = dataframe_with(dated, "报价单次成本（USD）")
+    for _, row in costs.iterrows():
+        expected = row["报价总面值（百万 USD）"] * 1e6 * 30e-4
+        assert row["报价单次成本（USD）"] == pytest.approx(expected)
+        selected = scenarios[scenarios["报价情景方案"] == row["报价对冲方案"]]
+        np.testing.assert_allclose(selected["报价毛损益（USD）"] - selected["报价净损益（USD）"],
+                                   expected, atol=1e-8)
+    application.number_input(key="dated_gross_limit").set_value(0.).run()
+    dated = tab(application, "日期化估值")
+    assert not application.exception and not dated.error
+    assert np.all(dataframe_with(dated, "报价对冲工具").drop(columns="报价对冲工具").to_numpy() == 0)
+    assert np.all(dataframe_with(dated, "报价单次成本（USD）")["报价单次成本（USD）"] == 0)
+    model = dataframe_with(dated, "模型重优化工具").drop(columns=["模型重优化工具", "模型重优化锚点（bp）"])
+    assert np.all(model.to_numpy() == 0)
+    pd.testing.assert_frame_equal(annual, dataframe_with(application, "净损益（USD）"))
+    assert path.read_bytes() == before_input and DATED_CONFIG_PATH.read_bytes() == before_config
+    assert saved_report["text"] == before_report
+
+
+def test_quote_calculation_failure_removes_previous_results_and_preserves_other_pages(
+    treasury_file, monkeypatch
+):
+    import bank_risk.quote_analysis as module
+
+    application = enable_quote_risk(treasury_file())
+    assert has_quote_results(application)
+
+    def fail(config, quotes):
+        raise ValueError("fixture calibration failure")
+
+    monkeypatch.setattr(module, "analyze_quotes", fail)
+    application.number_input(key="dated_cost_bps").set_value(3.).run()
+    dated = tab(application, "日期化估值")
+    assert not application.exception
+    assert any("fixture calibration failure" in item.value for item in dated.error)
+    assert not has_quote_results(application)
+    assert len(dated.metric) == 0
+    assert not dated.get("plotly_chart")
+    assert len(annual_metrics(application)) == 3
+    assert len(dataframe_with(application, "净损益（USD）")) == 12
+
+
+def test_page_uses_package_version_and_discloses_research_release():
+    application = app()
+    captions = [item.value for item in application.caption]
+    assert sum(f"v{__version__}" in item and "研究展示版" in item for item in captions) == 2
+    assert any("演示路径" in item for item in captions)

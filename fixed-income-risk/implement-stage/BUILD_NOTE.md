@@ -112,7 +112,7 @@ Base d988f3d；ASK=never、effort=balanced、assurance=draft；5个MUST阶段、
 |---|---|---|---|
 | V0 | 报价风险入口到规范章节 | `uv run --locked bank-risk dated --source treasury --date 2026-11-13 --quote-risk` | 通过 |
 | V1 | 报价差分、曲线传导与短端压力基础 | `uv run --locked pytest tests/test_quote_risk.py tests/test_treasury.py` | 通过 |
-| V2 | 报价对冲、报告及界面整合 | `uv run --locked pytest` | 待执行 |
+| V2 | 报价对冲、报告及界面整合 | `uv run --locked pytest` | 通过 |
 | V3 | 离线demo、版本与交付检查 | `uv run --locked bank-risk demo` | 待执行 |
 | V4 | 干净环境、实际数据、独立审阅与首版 | `uv run --locked ruff check src tests app.py` | 待执行 |
 
@@ -120,6 +120,9 @@ Base d988f3d；ASK=never、effort=balanced、assurance=draft；5个MUST阶段、
 
 - V0：报价入口占位跑通，提交2bc1522，无占位数字；随后V1已替换真实计算。
 - V1：报价库、组合对冲、短端压力及CLI相关114项检查、累计381项测试通过，Ruff通过。2026-11-13真实输入内存及规范CLI均跑通；报价平移DV01约904.22 USD/bp，链式最大差1bp下6.42e−5、0.1bp下6.42e−7 USD/bp；±25bp锚点下资产价值差约−66.211/+66.212 USD。实际完整值保存在原dated_bonds.quote_analysis；13个其他顶层字段逐字段不变。
+
+- V2：31项AppTest通过，覆盖真实报价计算、Jacobian、诊断告警、负报价情景、开关/来源清除、预算成本重算及失败不显示旧结果。采用同一计算接口，界面不另存数值或图片。
+- 独立逐债复算：未调用quote_analysis/quote_risk/优化入口，6只资产及工具的价值、11报价节点DV01、独立平移DV01最大差0；四压力毛净损益差3.64e−12 USD，最终财富核算净损益差2.42e−10 USD。只改1日zero的模型压力资产差0、固定原头寸差7.11e−15 USD；基准及重优化方案限额违约0、成本差2.84e−14、现金差1.54e−10 USD，残余风险差0。13个旧顶层字段与d988f3d完全一致。
 
 ### 首版后的独立开发
 

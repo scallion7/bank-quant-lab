@@ -8,10 +8,12 @@ import shlex
 from datetime import date
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from bank_risk import __version__
 from bank_risk.config import load_config, load_dated_config
 from bank_risk.data import gsw_dates, load_gsw
 from bank_risk.dated import parse_date
@@ -31,6 +33,12 @@ SCENARIOS = {
     "flattener": "曲线变平",
 }
 DATED_SCENARIOS = {**SCENARIOS, "steepener_100bp": "曲线变陡", "flattener_100bp": "曲线变平"}
+QUOTE_METHODS = {"none": "不对冲", "parallel": "报价总体 DV01 对冲", "key_rate": "报价节点风险对冲"}
+QUOTE_SCENARIOS = {
+    "parallel_up_1bp": "报价平移 +1bp", "twist_2bp": "报价期限扭转 −1 至 +1bp",
+    "parallel_up_25bp": "报价平移 +25bp", "parallel_down_25bp": "报价平移 −25bp",
+    "steepener_50bp": "报价变陡 −25 至 +25bp", "flattener_50bp": "报价变平 +25 至 −25bp",
+}
 
 
 def chart_layout(figure: go.Figure, y_title: str, x_title: str = "") -> go.Figure:
@@ -307,6 +315,187 @@ def dated_hedging(result: dict) -> None:
                "全量重估毛损益；净损益只扣一次假设成本，不计 carry 或实盘交易收益。")
 
 
+def dated_quote_analysis(result: dict) -> None:
+    """Render quote-space results and portfolio sums; all finance comes from the library."""
+    quote = result["quote_analysis"]
+    hedging = quote.get("hedging")
+    methods = hedging["methods"] if hedging else {}
+    tenors = quote["quote_tenors"]
+    st.subheader("报价风险与短端模型研究")
+    st.caption("报价 DV01：逐一扰动11个原始 par 报价，再完整标定并重估结算全价，单位 USD/bp。"
+               "上方零息 KRD 扰动12个模型 zero 节点；二者风险轴不同，不能按列直接相减。"
+               "正 DV01 表示报价上升时的一阶价值损失。")
+    if not quote["diagnostics_passed"]:
+        st.warning("报价风险数值诊断未通过：下表保留实际误差与结果，请先检查链式一致性和步长稳定性。"
+                   "诊断不通过不等于曲线标定失败，也不支持据此判断策略有效。")
+    else:
+        st.caption("本次链式一致性与步长诊断通过；这只说明数值一致性，不证明模型或策略有效。")
+
+    risk_rows = {"报价期限（年）": tenors, "报价资产组合 DV01（USD/bp）": quote["totals"]["quote_dv01"]}
+    for role, positions in (("资产", quote["positions"]), ("单位工具", quote["unit_hedge_positions"])):
+        for item in positions:
+            risk_rows[f"报价{role} {item['name']}（USD/bp）"] = item["quote_dv01"]
+    residuals = []
+    figure = go.Figure()
+    if methods:
+        for method, values in methods.items():
+            residual = values["residual_key_rate_dv01"]
+            figure.add_trace(go.Scatter(x=tenors, y=residual, name=QUOTE_METHODS[method],
+                                       mode="lines+markers", line={"color": COLORS[method]}))
+            residuals.extend({"报价残余期限（年）": tenor, "报价头寸来源": "报价风险优化",
+                              "报价残余方案": QUOTE_METHODS[method],
+                              "报价剩余节点 DV01（USD/bp）": value}
+                             for tenor, value in zip(tenors, residual, strict=True))
+        # Display the existing zero-hedge positions on quote axes; do not solve again here.
+        hedge_risks = np.array([item["quote_dv01"] for item in quote["unit_hedge_positions"]]).T
+        for method in ("parallel", "key_rate"):
+            weights = result["hedging"]["methods"][method]["weights"]
+            residual = np.array(quote["totals"]["quote_dv01"]) + hedge_risks @ weights
+            figure.add_trace(go.Scatter(
+                x=tenors, y=residual.tolist(), name=f"零息头寸：{METHODS[method]}", mode="lines",
+                line={"color": COLORS[method], "dash": "dot"},
+            ))
+            residuals.extend({"报价残余期限（年）": tenor, "报价头寸来源": "既有零息风险优化",
+                              "报价残余方案": METHODS[method],
+                              "报价剩余节点 DV01（USD/bp）": float(value)}
+                             for tenor, value in zip(tenors, residual, strict=True))
+    else:
+        figure.add_trace(go.Scatter(x=tenors, y=quote["totals"]["quote_dv01"], name="报价资产组合"))
+    st.plotly_chart(chart_layout(figure, "报价 DV01（USD/bp）", "原始 par 报价期限（年）"),
+                    key="dated_quote_risk_chart", config={"displayModeBar": False})
+    with st.expander("11个报价节点的资产、工具及剩余风险"):
+        st.dataframe(pd.DataFrame(risk_rows), hide_index=True, key="dated_quote_risks")
+        if residuals:
+            st.dataframe(pd.DataFrame(residuals), hide_index=True, key="dated_quote_residuals")
+        st.caption("工具风险按每100万美元面值计；虚线用既有零息对冲头寸与报价工具风险相加，"
+                   "仅统一展示风险坐标。没有重做历史研究，也不据单日残余风险选择策略。")
+
+    with st.expander("曲线传导 Jacobian 与数值诊断", expanded=False):
+        zero_labels = ["1日（推导）" if index == 0 else f"{tenor:g}年"
+                       for index, tenor in enumerate(quote["zero_tenors"])]
+        quote_labels = [f"{tenor:g}年" for tenor in tenors]
+        heatmap = go.Figure(go.Heatmap(
+            z=quote["zero_jacobian"], x=quote_labels, y=zero_labels,
+            colorscale="RdBu", zmid=0, colorbar={"title": "zero bp / par bp"},
+            hovertemplate="par %{x} → zero %{y}<br>传导系数 %{z:.6f}<extra></extra>",
+        ))
+        heatmap.update_layout(height=450, xaxis_title="列：原始 par 报价期限",
+                              yaxis_title="行：模型 zero 节点", margin={"t": 15, "b": 15})
+        st.plotly_chart(heatmap, key="dated_quote_jacobian", config={"displayModeBar": False})
+        st.caption("12×11 矩阵 J：行是 zero 节点，列是 par 报价；J = ∂zero小数 / ∂par小数，"
+                   "无量纲，也可读作 zero bp / par bp。报价变化先经 J 传导至零息率；"
+                   "解析零息 DV01 × J 与直接重标定报价 DV01 交叉核对。1日行是推导节点。")
+        diagnostics = []
+        templates = []
+        for step in quote["step_diagnostics"]:
+            for check, label in (("chain_check", "逐节点链式一致性"),
+                                 ("parallel_chain_check", "全报价平移链式一致性"),
+                                 ("difference_from_1bp", "相对1bp步长稳定性")):
+                values = step[check]
+                diagnostics.append({
+                    "报价诊断步长（bp）": step["bump_bps"], "报价诊断项目": label,
+                    "报价最大绝对误差（USD/bp）": values["max_absolute_error"],
+                    "报价最大误差/容限": values["max_tolerance_ratio"], "报价诊断通过": values["passed"],
+                })
+            template_labels = {"central": "中心差分", "forward_second_order": "二阶前向差分"}
+            templates.append({
+                "报价校准步长（bp）": step["bump_bps"],
+                "报价最大重定价误差（bp）": step["max_calibration_quote_error_bps"],
+                "报价最大单位面值误差": step["max_calibration_price_error"],
+                "报价平移差分": template_labels[step["parallel_template"]],
+                **{f"报价{tenor:g}年差分": template_labels[template]
+                   for tenor, template in zip(tenors, step["templates"], strict=True)},
+            })
+        st.dataframe(pd.DataFrame(diagnostics), hide_index=True, key="dated_quote_diagnostics",
+                     column_config={name: st.column_config.NumberColumn(format="%.3e")
+                                    for name in ["报价最大绝对误差（USD/bp）", "报价最大误差/容限"]})
+        st.dataframe(pd.DataFrame(templates), hide_index=True, key="dated_quote_templates",
+                     column_config={name: st.column_config.NumberColumn(format="%.3e")
+                                    for name in ["报价最大重定价误差（bp）", "报价最大单位面值误差"]})
+        st.caption("逐元素容限为 1e−4 USD/bp + 1e−5×参考值绝对值；总判定检查全部链式比较及"
+                   "0.1bp 对1bp稳定性，不要求误差随步长单调。报价低于当前步长时采用二阶前向差分，"
+                   "不截断负报价、不将缺失风险填零。")
+
+    if hedging:
+        st.subheader("报价口径的头寸与成本")
+        st.dataframe(pd.DataFrame([{"报价对冲工具": name, **{
+            QUOTE_METHODS[method]: values["weights"][index] for method, values in methods.items()
+        }} for index, name in enumerate(hedging["instruments"])]),
+                     hide_index=True, key="dated_quote_positions")
+        st.dataframe(pd.DataFrame([{
+            "报价对冲方案": QUOTE_METHODS[method],
+            "报价总面值（百万 USD）": values["gross_notional"] / 1e6,
+            "报价单次成本（USD）": values["cost"], "报价融资现金（USD）": values["cash_position"],
+            "报价剩余独立平移 DV01（USD/bp）": values["residual_dv01"],
+        } for method, values in methods.items()]), hide_index=True, key="dated_quote_costs")
+        st.caption("有符号头寸单位为百万 USD 面值；沿用本页工具、预算及成本。总体报价对冲目标为"
+                   "节点风险之和；上表平移 DV01 由所有报价同时扰动独立计算，二者可能有数值差异。")
+
+    st.subheader("报价重标定压力与一阶误差")
+    scenario_rows = []
+    for kind, scenarios in (("压力", quote["scenarios"]), ("小扰动验证", quote["small_shock_validation"])):
+        for scenario in scenarios:
+            label = QUOTE_SCENARIOS[scenario["name"]]
+            if scenario["status"] == "unavailable":
+                st.warning(f"{label}：不可计算。{scenario['reason']}")
+                continue
+            for method, values in scenario["methods"].items():
+                scenario_rows.append({
+                    "报价情景类别": kind, "报价情景": label, "报价情景方案": QUOTE_METHODS[method],
+                    "报价毛损益（USD）": values["gross_pnl"], "报价净损益（USD）": values["net_pnl"],
+                    "报价一阶毛损益（USD）": values["first_order_gross_pnl"],
+                    "报价全量减一阶（USD）": values["first_order_error"],
+                })
+    st.dataframe(pd.DataFrame(scenario_rows), hide_index=True, key="dated_quote_scenarios")
+    st.caption("压力与小扰动均固定基准报价对冲头寸，不重新优化；净损益扣一次成本，融资现金不变。"
+               "扭转按实际报价期限线性变化。一阶误差 = 全量重估毛损益 − 一阶毛损益；"
+               "不可计算情景只列原因，不提供损益数字。")
+
+    st.subheader("1日锚点假设：模型价值差与重新优化")
+    model = quote["model_sensitivity"]
+    st.caption(f"基线锚点利差 {model['baseline_anchor_spread_bps']:g}bp，资产结算全价 "
+               f"{quote['totals']['dirty_value']:,.2f} USD，头寸见上方报价方案。仅将未观测1日 zero "
+               "分别移动 −25 / +25bp，1月及以后节点及全部原始 par 报价不变；允许负 zero。"
+               "下表是同一时点的无成本模型价值差，不是时间损益或调仓收益。")
+    st.dataframe(pd.DataFrame([{
+        "模型锚点利差（bp）": case["anchor_spread_bps"],
+        "模型资产价值差（USD）": case["asset_value_difference"],
+        **{f"模型固定{QUOTE_METHODS[method]}价值差（USD）": value
+           for method, value in case["fixed_base_hedge_value_difference"].items()},
+        "模型最大报价误差（bp）": case["calibration"]["max_quote_error_bps"],
+        "模型最大单位面值误差": case["calibration"]["max_model_price_error"],
+    } for case in model["cases"]]), hide_index=True, key="dated_quote_model_values", column_config={
+        name: st.column_config.NumberColumn(format="%.3e")
+        for name in ["模型最大报价误差（bp）", "模型最大单位面值误差"]
+    })
+    if hedging:
+        with st.expander("短端假设下重新优化的头寸、成本与剩余报价风险"):
+            positions, costs, risks = [], [], []
+            for case in model["cases"]:
+                new = case["reoptimized_hedging"]
+                anchor = {"模型重优化锚点（bp）": case["anchor_spread_bps"]}
+                for index, instrument in enumerate(new["instruments"]):
+                    positions.append({**anchor, "模型重优化工具": instrument, **{
+                        QUOTE_METHODS[method]: values["weights"][index]
+                        for method, values in new["methods"].items()
+                    }})
+                for method, values in new["methods"].items():
+                    costs.append({**anchor, "模型重优化方案": QUOTE_METHODS[method],
+                                  "模型重优化总面值（百万 USD）": values["gross_notional"] / 1e6,
+                                  "模型重优化成本（USD）": values["cost"],
+                                  "模型重优化平移 DV01（USD/bp）": values["residual_dv01"]})
+                for index, tenor in enumerate(tenors):
+                    risks.append({**anchor, "模型重优化报价期限（年）": tenor, **{
+                        f"模型{QUOTE_METHODS[method]}残余（USD/bp）": values["residual_key_rate_dv01"][index]
+                        for method, values in new["methods"].items()
+                    }})
+            st.dataframe(pd.DataFrame(positions), hide_index=True, key="dated_quote_model_positions")
+            st.dataframe(pd.DataFrame(costs), hide_index=True, key="dated_quote_model_costs")
+            st.dataframe(pd.DataFrame(risks), hide_index=True, key="dated_quote_model_risks")
+            st.caption("重新优化头寸仍以百万 USD 面值计；这是各假设下的独立建仓方案及一次成本，"
+                       "未把它们当作从基线调仓后的净收益。")
+
+
 def dated_valuation() -> None:
     """Reprice independent dated cashflows in memory with explicit calendar assumptions."""
     st.subheader("日期化半年付息债估值")
@@ -397,8 +586,13 @@ def dated_valuation() -> None:
             value=float(settings["cost_bps"]), step=0.5, key="dated_cost_bps",
         )
         st.caption("本页预算与成本仅修改当前日期分析，不写回文件，不改变年度模型或冻结历史结果。")
+    include_quote_risk = source == "treasury" and st.checkbox(
+        "计算报价风险与短端模型压力", value=False, key="dated_quote_risk",
+        help="基于当前精确报价日与本页预算，增加逐报价重标定、数值诊断和短端假设比较。",
+    )
     try:
-        result = (analyze_treasury_dated(config, observation, treasury_path)
+        result = (analyze_treasury_dated(config, observation, treasury_path,
+                                       include_quote_risk=include_quote_risk)
                   if source == "treasury" else analyze_dated(config))
     except (OSError, ValueError, TypeError, RuntimeError, OverflowError) as exc:
         st.error(f"日期化估值未完成：{exc}")
@@ -425,6 +619,8 @@ def dated_valuation() -> None:
     if source == "treasury":
         dated_market_curve(result)
     dated_hedging(result)
+    if include_quote_risk:
+        dated_quote_analysis(result)
     st.subheader("单债报价与金额")
     positions = pd.DataFrame([{
         "日期债券": item["name"], "起息日": item["dated_date"], "合同到期日": item["maturity_date"],
@@ -676,9 +872,11 @@ def annual_analysis(overview, stress, source_tab, snapshot_summary) -> None:
 
 def main() -> None:
     st.set_page_config(page_title="固收组合风险 | Bank Quant Lab", page_icon="📊", layout="wide")
-    st.caption("BANK QUANT LAB  /  FIXED INCOME")
+    st.caption(f"BANK QUANT LAB  /  FIXED INCOME  ·  v{__version__} 研究展示版")
     st.title("固收组合风险与对冲")
     st.caption("USD 年度模型与日期化半年付息模型 · 连续复利零息曲线 · 非交易回测")
+    st.caption("演示路径：先看年度风险与预算，再看日期现金流；有本地 Treasury 文件时，"
+               "在日期页选择精确观察日并勾选报价风险，查看曲线传导与短端假设。")
     snapshot_summary = st.container()
     overview, stress, source_tab, research_tab, dated_tab = st.tabs(
         ["组合概览", "压力与对冲", "来源与口径", "保留历史研究", "日期化估值"]
@@ -688,6 +886,7 @@ def main() -> None:
         historical_research()
     with dated_tab:
         dated_valuation()
+    st.caption(f"Bank Quant Lab v{__version__} · 研究展示版 · 同日模型分析与历史研究各自独立")
 
 
 if __name__ == "__main__":
