@@ -10512,5 +10512,9 @@
       "code_sha256": "43c359c3c5ca447be58976fee80ff9ac87b39aa405cf4a367a6d8290322f5699",
       "shock_source": "first retained train scenarios only"
     }
+  },
+  "dated_bonds": {
+    "status": "spine_only",
+    "description": "日期模块入口已连接，尚未进行金融计算"
   }
 }

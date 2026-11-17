@@ -38,4 +38,22 @@ A-010描述首版证据状态；本阶段允许得出严格限于既定历史情
 
 A-024是在独立审阅后将代码中已采用的容差补充到本表，未改变预定方法或实验参数；其他第二阶段约定随R0提交冻结。
 
+## 第三阶段新增约定（代码之前记录）
+
+旧A-001–A-024适用于原年度模型和历史研究；新增日期模块单独报告，不将两种估值语义混用。
+
+| ID | 未确定的问题 | 本轮选择 | Class | Source |
+|---|---|---|---|---|
+| A-025 | 日期债产品 | USD正面值、无违约/期权、半年固定息模型债；dated_date为起息日而非发行日，须位于从到期日向后每6个月的完整合同网格；仅常规期，stub/除息期拒绝或不提供 | semantic | default |
+| A-026 | 日程与月底 | 以到期日为锚每6月独立回退，合同日不作营业日调整；显式end_of_month=true要求起息/到期均为日历月底，并保留每期月底；false以到期日的日号为锚，短月截到月底，不逐次漂移 | semantic | default |
+| A-027 | 营业日与支付 | QuantLib1.44 UnitedStates(FederalReserve)作结算/支付日历，周末/该日历假日Following，顺延不增加票息；采用库的版本化日历，不声称完整历史临时停业或市场开盘安排 | semantic | default |
+| A-028 | 结算约定 | 配置settlement_days为0..5个营业日，默认1；交易日必须是所选结算日历营业日，不自动移交易日；交易日=曲线参考日；dated_date<=trade_date<=settlement_date<未调整到期日；这是模型T+n约定，非所有市场法定义务 | semantic | default |
+| A-029 | 票息与应计 | 常规半年票息face*annual_coupon/2；AI=本期票息*实际已过日数/本期未调整合同日实际总日数，等同常规期Actual/Actual ICMA；本期起日含、终日不含，合同日当天进入新期；支付顺延不改变计息区间 | semantic | default |
+| A-030 | 权属与价格时点 | 仅payment_date>settlement_date的现金流归本次买方，结算当日现金流排除；dirty_settlement=ΣCF*D(pay)/D(settlement)，clean=dirty−AI；每100面值净/全价与USD金额分开；valuation_PV为买方未来现金流在参考日的PV，不混成结算全价 | semantic | default |
+| A-031 | 日期曲线与短端 | 时间ACT/365F、连续复利小数、线性零息插值复用ZeroCurve；参考日D=1，其他日期须在正期限节点范围内，所有结算/未来支付日都要覆盖；默认含1日短端的合成曲线，GSW1–10Y不静默补短端；用户曲线必须显式source=provided及说明 | semantic | default |
+| A-032 | 日期风险口径 | 在固定交易/结算/现金流权属下对零息节点平移±1bp，用结算全价中心差分计算USD/bp DV01；±100bp全量重估结算损益，不含持有期收益；不复用原年度优化器或历史研究结论 | semantic | default |
+| A-033 | 入口和产物 | CLI dated读取configs/dated_bonds.json、独立dated_bonds章节原子更新；analyze/research/dated互相保留其他章节。第五页在内存算，日期控件改变合成曲线参考日但保持节点率，明确属假设情景，不自动获取行情 | interface | default |
+| A-034 | 依赖和验收 | QuantLib从dev提升runtime用于日历；日程/应计/定价自研，QL Schedule/ActualActual/FixedRateBond/CashFlows仅在测试作参照。解析例子+节假日/EOM/闰年/同日权属+净全价恒等式+参考日折现比对照 | semantic | default |
+| A-035 | 有效日期与失败 | 采用Python date，输入严格ISO YYYY-MM-DD，日期范围1901–2199与QL一致，合同至多100年防无意义日程；不合法日期、非营业交易日、不规则期、到期/覆盖不足或非有限数值明确报错，不静默改值，旧规范报告保留 | semantic | default |
+
 具体配置可改变债券面值、票息、期限、风险预算和成本；改变以上语义需先更新本表。文件布局与变量命名不作为金融假设重复记录。

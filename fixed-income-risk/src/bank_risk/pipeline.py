@@ -92,7 +92,7 @@ def write_report(report: dict, path: Path | str) -> None:
         previous = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(previous, dict):
             raise ValueError("existing canonical report must be a JSON object")
-        for key in ("historical_study", "benchmark"):
+        for key in ("historical_study", "benchmark", "dated_bonds"):
             if key in previous and key not in output:
                 output[key] = previous[key]
     _atomic_report(output, path)
@@ -120,6 +120,16 @@ def check_study_protocol(report: dict, study_id: str, protocol_sha256: str) -> N
         raise ValueError("existing historical_study requires string study_id and protocol_sha256")
     if old["study_id"] == study_id and old["protocol_sha256"] != protocol_sha256:
         raise ValueError("used test protocol changed; use a new, explicitly exploratory study_id")
+
+
+def write_dated_report(section: dict, path: Path | str) -> None:
+    """Update the dated bond section without changing independent research or snapshots."""
+    path = Path(path)
+    output = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"schema_version": 1}
+    if not isinstance(output, dict):
+        raise ValueError("existing canonical report must be a JSON object")
+    output["dated_bonds"] = section
+    _atomic_report(output, path)
 
 
 def _atomic_report(report: dict, path: Path) -> None:

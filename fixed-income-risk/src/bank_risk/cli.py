@@ -8,7 +8,13 @@ from pathlib import Path
 from .config import load_config
 from .core import ZeroCurve
 from .data import fetch_gsw, load_gsw
-from .pipeline import analyze, check_study_protocol, write_report, write_research_report
+from .pipeline import (
+    analyze,
+    check_study_protocol,
+    write_dated_report,
+    write_report,
+    write_research_report,
+)
 
 
 def main() -> None:
@@ -26,8 +32,17 @@ def main() -> None:
     research.add_argument("--protocol", type=Path, default=Path("configs/research.json"))
     research.add_argument("--data-path", type=Path, default=Path("data/raw/gsw.csv"))
     research.add_argument("--output", type=Path, default=Path("reports/analysis.json"))
+    dated = sub.add_parser("dated", help="日期化固定息债：付息日程、结算与净/全价")
+    dated.add_argument("--config", type=Path, default=Path("configs/dated_bonds.json"))
+    dated.add_argument("--output", type=Path, default=Path("reports/analysis.json"))
     args = parser.parse_args()
     try:
+        if args.command == "dated":
+            # PLACEHOLDER: D0 wiring only; financial implementation lands at D1/D2.
+            section = {"status": "spine_only", "description": "日期模块入口已连接，尚未进行金融计算"}
+            write_dated_report(section, args.output)
+            print(f"已写入 {args.output} 的日期模块入口；尚无计算结果")
+            return
         if args.command == "fetch-gsw":
             print(json.dumps(fetch_gsw(args.data_path), ensure_ascii=False, indent=2))
             return

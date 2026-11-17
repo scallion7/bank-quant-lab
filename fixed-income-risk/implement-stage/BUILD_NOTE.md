@@ -43,6 +43,24 @@
 
 ## 后续待研究
 
+## 第三阶段开发
+
+ASK=never，effort=balanced，assurance=draft；Base commit及语义先记录于SPEC/ASSUMPTIONS。复用既有模块和唯一报告；5个MUST阶段、每阶段最多5次修复、最多2轮独立假设审阅。
+
+| 阶段 | 功能 | 验收命令 | 状态 |
+|---|---|---|---|
+| D0 | dated入口到独立规范章节，无计算结果占位 | `uv run --locked bank-risk dated` | 待执行 |
+| D1 | 常规半年日程、营业日与应计 | `uv run --locked pytest tests/test_dated.py` | 待执行 |
+| D2 | 日期贴现、净/全价与风险、参照校验 | `uv run --locked pytest tests/test_dated.py tests/test_dated_pipeline.py` | 待执行 |
+| D3 | 第五页交互及章节隔离 | `uv run --locked pytest` | 待执行 |
+| D4 | 独立审阅、实测与文档收尾 | `uv run --locked ruff check src tests app.py` | 待执行 |
+
+### 执行记录
+
+- 复用调查：现有ZeroCurve、CLI、原子报告写入、Streamlit和已锁定QuantLib可复用；避免新框架。原GSW短端不足，日期模块默认单独明确合成输入。资料核查支持FederalReserve支付营业日及顺延不加息；T+n作为显式模型约定。
+
+## 后续待研究（第三阶段之后）
+
 - 优先补实际付息日历、结算及应计利息，再开展短端数据、真实可交易工具与融资条件。
 - 工具池覆盖、滚动估计或协方差缩减改进须另设协议，不能在已使用的测试期调参后继续称其为未使用测试。
 - 国内曲线接入及更完整服务接口按实际岗位需求扩展。
