@@ -29,3 +29,17 @@ Outputs: 同一 reports/analysis.json 新增 dated_bonds，包含来源/配置�
 Success: `uv run --locked bank-risk dated`；`uv run --locked pytest`；`uv run --locked ruff check src tests app.py`；本地第五页日期化估值。
 
 Scope: 自研常规半年日程、ICMA常规期应计及贴现，QuantLib仅提供版本化FederalReserve营业日日历，并作独立定价参照。短/长首尾期、除息期、实券行情、YTM、已到期交易、信用/期权、日内结算和真实交易执行不在本阶段。保留原年付息研究接口及冻结结果。
+
+## 第四阶段：公开报价曲线与日期化对冲
+
+Target: 用户授权继续开发市场曲线接入及日期化工具对冲。
+
+Base commit: `b8b3272`。
+
+Inputs: 官方Treasury年度par XML、精确观察日；现有日期债配置扩展模拟对冲工具/限额/成本。
+
+Outputs: 仍只更新analysis.json/dated_bonds；记录原始par、研究零息曲线、转换约定、重定价误差、日期KRD、同约束头寸与压力净损益。原始XML仅data/raw/treasury_par.xml；不改原GSW与保留历史结果。
+
+Success: `bank-risk fetch-treasury --year 2026`，`bank-risk dated --source treasury --date 2026-11-13`，完整pytest/Ruff，第五页市场数据切换和对冲对照。
+
+Scope: 官方报价驱动的模型曲线，不还原官方monotone-convex零息曲线；短端采用明确转换/延伸约定。共享数值优化器，年度/日期估值各自生成风险矩阵。暂无实券执行、融资动态、CMT报价冲击后重标定风险或新的历史策略有效性结论。

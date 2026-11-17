@@ -35,9 +35,22 @@ def main() -> None:
     dated = sub.add_parser("dated", help="日期化固定息债：付息日程、结算与净/全价")
     dated.add_argument("--config", type=Path, default=Path("configs/dated_bonds.json"))
     dated.add_argument("--output", type=Path, default=Path("reports/analysis.json"))
+    dated.add_argument("--source", choices=["config", "treasury"], default="config")
+    dated.add_argument("--date", help="Treasury精确观察日，同时作为日期化交易日")
+    dated.add_argument("--treasury-path", type=Path, default=Path("data/raw/treasury_par.xml"))
     args = parser.parse_args()
     try:
         if args.command == "dated":
+            if args.source == "treasury":
+                if args.date is None:
+                    raise ValueError("--source treasury requires an exact --date")
+                # PLACEHOLDER: M0 routing only; official-data construction lands at M1.
+                write_dated_report({"status": "spine_only", "source": "treasury",
+                                    "description": "市场来源路由已接通，尚未进行曲线计算"}, args.output)
+                print(f"已连接 {args.output} 的市场来源入口；尚无计算结果")
+                return
+            if args.date is not None:
+                raise ValueError("--date is only valid with --source treasury")
             from .config import load_dated_config
             from .dated_pipeline import analyze_dated
 

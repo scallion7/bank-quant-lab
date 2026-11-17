@@ -68,6 +68,23 @@ ASK=never，effort=balanced，assurance=draft；Base commit及语义先记录于
 
 ## 后续待研究（第三阶段之后）
 
+## 第四阶段开发
+
+ASK=never、effort=balanced、assurance=draft；Base b8b3272。沿用单份规范文件，五阶段、每阶段最多5次修复、假设审阅最多2轮。
+
+| 阶段 | 功能 | 验收命令 | 状态 |
+|---|---|---|---|
+| M0 | 市场来源路由到既有日期章节 | `uv run --locked bank-risk dated --source treasury --date 2026-11-13` | 待执行 |
+| M1 | 官方par读取、模型零息构建及重定价 | `uv run --locked pytest tests/test_treasury.py` | 待执行 |
+| M2 | 共享求解器与日期对冲 | `uv run --locked pytest` | 待执行 |
+| M3 | 第五页来源切换/曲线/对冲展示 | `uv run --locked pytest tests/test_app.py` | 待执行 |
+| M4 | 原始数据实测、独立复核与说明 | `uv run --locked ruff check src tests app.py` | 待执行 |
+
+- 来源调查：官方par及bill年度XML均可HTTP200获取，2026-11-13存在。bill有CUSIP/到期，但缺真实报价结算日，最近拍卖券可能尚未发行；本轮选择单一par来源及显式理论工具转换，不进行含未确认结算语义的bill/GSW拼接。只读探测未写原始文件。
+- 复用调查：ZeroCurve、DateCurve、原子下载/报告模式、现有SLSQP及第五页可复用；不引入新依赖/框架。金融约定A-038–049先于依赖实现记录。
+
+## 后续待研究（第四阶段之后）
+
 - 接入具有短端覆盖和来源记录的市场曲线，再把日期工具接入对冲接口；按数据源补不规则首尾期、实券标识、行情及融资条件。
 - 工具池覆盖、滚动估计或协方差缩减改进须另设协议，不能在已使用的测试期调参后继续称其为未使用测试。
 - 国内曲线接入及更完整服务接口按实际岗位需求扩展。
