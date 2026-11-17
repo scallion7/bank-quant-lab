@@ -1,0 +1,25 @@
+{
+  "study_id": "gsw-fixed-anchor-2017",
+  "portfolio_config": "configs/demo.json",
+  "portfolio_sha256": "13e89c341c510aa5b30f3024df39ee5a90c2cb8782fd2b489939bfa3a661a7e9",
+  "data_sha256": "dfaad994aeaf232bcc3204aec4b30c0f0bbb4db410f8985d55c15390a73ff2bd",
+  "anchor_date": "2017-12-29",
+  "splits": {
+    "train": ["2010-01-01", "2017-12-31"],
+    "validation": ["2018-01-01", "2020-12-31"],
+    "test": ["2021-01-01", "2024-12-31"]
+  },
+  "reserved_from": "2025-01-01",
+  "shrinkage_alphas": [0.1, 0.5, 1.0],
+  "bootstrap": {"block_length": 20, "resamples": 1000, "seed": 20261117},
+  "sensitivity": {"gross_limits": [1.5, 3.0, 4.5], "cost_bps": [0.0, 2.0, 10.0]},
+  "benchmark": {
+    "portfolio_sizes": [10, 100, 500],
+    "scenario_count": 128,
+    "repetitions": 5,
+    "warmups": 1,
+    "seed": 20261117,
+    "atol": 0.000001,
+    "rtol": 0.000000000001
+  }
+}

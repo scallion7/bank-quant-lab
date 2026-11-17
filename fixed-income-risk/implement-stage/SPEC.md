@@ -11,3 +11,7 @@ Success: `uv run --locked pytest`；`uv run --locked bank-risk analyze`；`uv ru
 Base commit: none (existing Git repository has an unborn HEAD; initial files are README.md, .gitignore, docs/TOPIC_RESEARCH.md).
 
 Scope: 单币种、年付息模拟现金流、1–10 年有效区间、零息连续复利、瞬时压力与三种对冲方式。真实交易回测、跨期模型结论、半年付息、监管资本、生产上线后续开展。信用风险与 ALM 本轮仅建立入口。
+
+## 第二阶段扩展
+
+用户授权按建议推进历史研究。以 [EXPERIMENT_PLAN.md](EXPERIMENT_PLAN.md) 为冻结实验协议，新增协方差加权对冲、保留历史情景评估、约束/成本敏感性和批量重估基准；不扩展真实交易/监管模型。规范结果仍为 reports/analysis.json，其中 historical_study 与 benchmark 独立于原有快照。新增 `bank-risk research` 入口与本地历史研究展示；`analyze` 保留已有研究章节。
