@@ -73,3 +73,19 @@ Success: 实券拍卖报价按官方舍入匹配；每日财富与损益归因�
 Scope: 单机本地研究展示增强版 1.1.0。实券检验属于一级拍卖收益率转换，跨日成交按模型 T+0 全价，ALM 为无行为模型的合成银行账簿；不宣称交易系统、监管认证、真实策略收益或生产高可用。
 
 Rungs（各门通过再提交）: C0 冻结边界与任务执行脊柱；C1 实券与共享日期现金流/批量估值；C2 跨日账簿与 ALM；C3 可靠任务、完整日期性能与界面整合；C4 新结果、独立审阅、文档与发布验证。采用 research-implement-feature 的 balanced/draft assurance，最多五个实现层级，每层最多五次失败修复，最多两轮语义审阅。
+
+## ALM 四阶段扩展
+
+Target: 用户授权完成研究文档第6节四阶段：解释、人民币/风险、行为/续作、数据/对冲。Base commit: `f69ee5f3023aed78ed32c970affe6f0289b230e5`；保留本轮开始前已有文档修改。ASK=never，balanced/draft。
+
+Inputs: 既有 USD 账簿、独立 CNY 合同与行为配置、显式获取的官方人民币原始数据；未来指数、存续和交易成本均标为模型假设。
+
+Outputs: 唯一 `reports/results.sqlite` 中的版本化 ALM 结果，含月度/合同贡献、风险、经营投影、对冲和来源；原始数据每类唯一路径，文档原位更新。
+
+Success: `uv run --locked pytest`、Ruff、USD/CNY 实际 CLI、官方输入解析、旧结果与新结果页面验证；全量恒等式及独立参照通过。
+
+Scope: 合成银行账簿与可核实公开市场输入；标准公式为研究实现，不声明中国报送合规、客户行为已校准、真实交易收益或生产系统。未验证的官方参数不伪造。五层：AL0 既有脊柱；AL1 解释；AL2 人民币/风险；AL3 行为/续作；AL4 数据/对冲及整体验收。
+
+## 信用风险 CR0–CR3 实现契约
+
+基线：`f69ee5f3023aed78ed32c970affe6f0289b230e5`；保留并行ALM开发。目标为免注册UCI数据审查、分组划分、LR/HGB及独立sigmoid校准、批量评分、只读展示、分布监控与确定性时间机制测试。输入为唯一`credit-risk/data/raw/uci_credit.csv`与`credit-risk/configs/uci.json`；结果在现有SQLite，完整评分工件每内容仅存一次。缺数据不回退合成源，页面不训练。入口为`bank-risk fetch-credit/credit-audit/credit-train/credit-score/credit-monitor/credit-temporal`。验收：信用单元与集成测试、现有回归、Ruff、真实数据端到端及页面不写任务检查。结果仅支持静态样本评价。假设见CR-A01–09。

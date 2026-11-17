@@ -1,6 +1,7 @@
 {
   "book_name": "Synthetic loan and term-deposit banking book",
   "currency": "USD",
+  "scenario_set": "model_v2",
   "as_of": "2026-11-16",
   "curve": {
     "source": "synthetic",

@@ -170,3 +170,33 @@ C3完整重跑654项通过（144.45秒），Ruff通过；新增post-replace故�
 - 最后将未通过拍卖复核的页面提示从成功样式改为error，补一项回归；当前17项UI/CLI整合测试及Ruff通过。实际本机规范库的AppTest验证9页/9图/24表、无异常，刷新没有新增任务或改写冻结报告；这些统计为默认未开启旧报价分析时的界面。
 - 本机临时HTTP服务health和首页均200，验证后停止。第一次探测受环境HTTP代理影响超时，显式不对127.0.0.1使用代理后正常；没有修改系统代理或应用配置。
 - 原`analysis.json`全部14个顶层字段及文件字节与基线ac7282c相同，SHA为`643cbef601c1e4c39ebe4df953a35e3bede1b117ad2de39d9af08f88d6136517`；旧GSW/Treasury raw SHA保持原值。五项补强均已有实现及验收，无存活占位。保留原1.0.0标签，本轮以本地`bank-quant-v1.1.0`标识；未发布远程仓库或运行远程Actions。
+
+## ALM 四阶段开发
+
+用户授权完成全部四阶段；沿用已有规范文件。实现基线 `f69ee5f`，ASK=never、balanced/draft。既有信用研究文档修改保留，不纳入 ALM 代码范围。
+
+| 层级 | 功能 | 验收命令 | 状态 |
+|---|---|---|---|
+| AL0 | 既有CLI→SQLite脊柱 | `uv run --locked bank-risk alm` | 已通过，任务5成功；78项相关基线测试通过 |
+| AL1 | 稳定情景、月度与合同贡献、余额和兼容页面 | `uv run --locked pytest tests/test_alm.py tests/test_alm_explain.py tests/test_extensions.py` | 通过：含现金流/demo累计82项 |
+| AL2 | 人民币合同、投影/贴现、标准压力与风险 | `uv run --locked pytest tests/test_alm*.py` | 待实现 |
+| AL3 | 存款行为、提前退出、经营续作 | `uv run --locked pytest tests/test_alm*.py` | 待实现 |
+| AL4 | 官方数据、对冲、任务与页面整体验收 | `uv run --locked pytest` | 待实现 |
+
+运行记录：AL0同步提交并读取现有唯一数据库；基线测试78项通过。规范旧JSON和原始固收数据未修改。后续各层记录实际检查、缺口与审阅结果于此，不另建副本。
+
+AL1：固定锚点情景、旧规则缺省兼容、月度应计与合同贡献、三类本金余额和页面选择已实现；追加20年节点不改既有压力结果。首次回归发现页面测试按表格位置取值不再适用，改为按内容识别并核对新增合同贡献；累计82项通过，相关Ruff通过。此处是结果解释扩展，尚未标记后续模型完成。
+
+## 信用风险 CR0–CR3 开发
+
+用户授权完成全部四阶段；基线`f69ee5f`，ASK=never，balanced/draft。保留并行ALM改动，不自动提交混合工作区。
+
+| 层级 | 内容 | 验收命令 | 状态 |
+|---|---|---|---|
+| CR-F0 | 复用CLI任务到SQLite纵向执行 | `uv run --locked pytest tests/test_jobs.py::test_spine_runs_existing_dated_calculation_to_one_durable_result` | 待检查 |
+| CR0 | 官方获取、契约、审查、组划分 | `uv run --locked pytest tests/test_credit_data.py tests/test_credit_jobs.py` | 待实现 |
+| CR1 | 训练、调参、独立校准、冻结评价 | `uv run --locked pytest tests/test_credit_model.py` | 待实现 |
+| CR2 | 工件、评分、只读展示 | `uv run --locked pytest tests/test_credit_jobs.py tests/test_credit_ui.py` | 待实现 |
+| CR3 | 监控、合成时间机制、回归 | `uv run --locked pytest` | 待实现 |
+
+运行记录和审阅结论追加于此；数值引用规范SQLite，不复制正文。真实时间数据、LGD/EAD/ECL维持范围外。

@@ -178,7 +178,8 @@ def _parse_contract(row: dict) -> ALMContract:
 
 
 def _inputs(config: dict) -> tuple:
-    exact_keys(config, {"book_name", "currency", "as_of", "curve", "contracts"}, set(), "ALM config")
+    exact_keys(config, {"book_name", "currency", "as_of", "curve", "contracts"},
+               {"scenario_set", "scenarios"}, "ALM config")
     if not isinstance(config["book_name"], str) or not config["book_name"].strip():
         raise ValueError("book_name must be nonempty text")
     if config["currency"] != "USD":
@@ -204,6 +205,14 @@ def _inputs(config: dict) -> tuple:
     return contracts, DateCurve(as_of, zero), _month_date(as_of, 12)
 
 
+def _monthly(flows, as_of: date) -> list[dict]:
+    return [{"start": _month_date(as_of, month).isoformat(),
+             "end": _month_date(as_of, month + 1).isoformat(),
+             "interest": interest_accrual(flows, _month_date(as_of, month),
+                                           _month_date(as_of, month + 1))}
+            for month in range(12)]
+
+
 def _measure(contracts: list[ALMContract], curve: DateCurve, horizon: date) -> tuple:
     rows, assets, liabilities, income, expense = [], [], [], [], []
     for contract in contracts:
@@ -212,10 +221,17 @@ def _measure(contracts: list[ALMContract], curve: DateCurve, horizon: date) -> t
         accrued = interest_accrual(flows, curve.reference_date, horizon)
         (assets if contract.side == "asset" else liabilities).append(pv)
         (income if contract.side == "asset" else expense).append(accrued)
+        pending = finite_sum((f.principal_amount for f in flows
+                              if f.accrual_end <= curve.reference_date), "pending principal")
+        unpaid = finite_sum((f.principal_amount for f in flows), "remaining principal")
+        sign = 1 if contract.side == "asset" else -1
         rows.append({"name": contract.name, "side": contract.side,
                      "rate_type": contract.rate_type, "principal_profile": contract.principal_profile,
                      "notional": contract.notional, "pv": pv, "interest_12m": accrued,
-                     "signed_pv": pv * (1 if contract.side == "asset" else -1),
+                     "signed_pv": pv * sign, "signed_interest_12m": accrued * sign,
+                     "accruing_principal": finite_number(unpaid - pending, "accruing principal"),
+                     "pending_principal": pending, "remaining_principal": unpaid,
+                     "monthly": _monthly(flows, curve.reference_date),
                      "remaining_cashflows": details})
     asset_pv, liability_pv = finite_sum(assets, "asset PV"), finite_sum(liabilities, "liability PV")
     interest_income = finite_sum(income, "interest income")
@@ -226,6 +242,53 @@ def _measure(contracts: list[ALMContract], curve: DateCurve, horizon: date) -> t
         "interest_income_12m": interest_income, "interest_expense_12m": interest_expense,
         "nii_12m": finite_number(interest_income - interest_expense, "NII"),
     }, rows
+
+
+def _monthly_totals(rows: list[dict]) -> list[dict]:
+    months = []
+    for index in range(12):
+        income = finite_sum((r["monthly"][index]["interest"] for r in rows
+                             if r["side"] == "asset"), "monthly income")
+        expense = finite_sum((r["monthly"][index]["interest"] for r in rows
+                              if r["side"] == "liability"), "monthly expense")
+        months.append({"start": rows[0]["monthly"][index]["start"],
+                       "end": rows[0]["monthly"][index]["end"],
+                       "interest_income": income, "interest_expense": expense,
+                       "nii": finite_number(income - expense, "monthly NII")})
+    return months
+
+
+def _model_scenarios(config: dict, tenors: np.ndarray) -> list[dict]:
+    family = config.get("scenario_set", "legacy_v1")
+    if family not in ("legacy_v1", "model_v2"):
+        raise ValueError("unknown scenario_set")
+    anchors = (float(tenors[0]), float(tenors[-1])) if family == "legacy_v1" else (1 / 365, 10.)
+    specs = config.get("scenarios", [
+        {"name": "parallel_up_100bp", "tenors": list(anchors), "shocks_bps": [100., 100.]},
+        {"name": "parallel_down_100bp", "tenors": list(anchors), "shocks_bps": [-100., -100.]},
+        {"name": "steepener", "tenors": list(anchors), "shocks_bps": [-50., 50.]},
+        {"name": "flattener", "tenors": list(anchors), "shocks_bps": [50., -50.]},
+    ])
+    if not isinstance(specs, list) or not specs:
+        raise ValueError("scenarios must be a nonempty list")
+    names, result = set(), []
+    for spec in specs:
+        exact_keys(spec, {"name", "tenors", "shocks_bps"}, set(), "scenario")
+        name = spec["name"]
+        if not isinstance(name, str) or not name.strip() or name in names:
+            raise ValueError("scenario names must be unique nonempty strings")
+        names.add(name)
+        if not all(isinstance(spec[k], list) for k in ("tenors", "shocks_bps")):
+            raise ValueError("scenario tenors and shocks_bps must be lists")
+        times = np.array([finite_number(x, "shock tenor", minimum=0) for x in spec["tenors"]])
+        shocks = np.array([finite_number(x, "shock bp") for x in spec["shocks_bps"]])
+        if len(times) < 2 or len(times) != len(shocks) or not np.all(np.diff(times) > 0):
+            raise ValueError("scenario requires at least two strictly increasing aligned tenors")
+        result.append({"name": name, "family": "custom" if "scenarios" in config else family,
+                       "rule_version": family, "anchor_tenors": times.tolist(),
+                       "anchor_shocks_bps": shocks.tolist(),
+                       "shock_bps": np.interp(tenors, times, shocks).tolist()})
+    return result
 
 
 def _gaps(contracts: list[ALMContract], rows: list[dict], as_of: date) -> tuple:
@@ -270,20 +333,27 @@ def analyze_alm(config: dict) -> dict:
     contracts, curve, horizon = _inputs(config)
     base, rows = _measure(contracts, curve, horizon)
     tenors = np.asarray(curve.zero_curve.tenors)
-    twist = -50 + 100 * (tenors - tenors[0]) / (tenors[-1] - tenors[0])
+    monthly = _monthly_totals(rows)
     scenarios = []
-    for name, shock in (("parallel_up_100bp", np.full(len(tenors), 100.0)),
-                        ("parallel_down_100bp", np.full(len(tenors), -100.0)),
-                        ("steepener", twist), ("flattener", -twist)):
-        stressed = DateCurve(curve.reference_date, curve.zero_curve.shifted(shock))
-        measures, _ = _measure(contracts, stressed, horizon)
+    for definition in _model_scenarios(config, tenors):
+        stressed = DateCurve(curve.reference_date, curve.zero_curve.shifted(definition["shock_bps"]))
+        measures, stress_rows = _measure(contracts, stressed, horizon)
+        stress_monthly = _monthly_totals(stress_rows)
+        for original, current in zip(monthly, stress_monthly, strict=True):
+            current["delta_nii"] = finite_number(current["nii"] - original["nii"], "monthly delta")
+        contributions = [{"name": b["name"], "side": b["side"],
+                          "delta_eve": finite_number(s["signed_pv"] - b["signed_pv"], "contract delta EVE"),
+                          "delta_nii": finite_number(s["signed_interest_12m"] - b["signed_interest_12m"],
+                                                     "contract delta NII")}
+                         for b, s in zip(rows, stress_rows, strict=True)]
         scenarios.append({
-            "name": name, "shock_bps": shock.tolist(), **measures,
+            **definition, **measures, "monthly": stress_monthly, "contributions": contributions,
             "delta_eve": finite_number(measures["eve"] - base["eve"], "delta EVE"),
             "delta_nii": finite_number(measures["nii_12m"] - base["nii_12m"], "delta NII"),
         })
     repricing_gap, maturity_gap = _gaps(contracts, rows, curve.reference_date)
     return {
+        "schema_version": 2,
         "book_name": config["book_name"], "currency": config["currency"],
         "as_of": curve.reference_date.isoformat(), "nii_horizon_end": horizon.isoformat(),
         "provenance": {"source": config["curve"]["source"], "description": config["curve"]["description"]},
@@ -299,6 +369,6 @@ def analyze_alm(config: dict) -> dict:
             "stress": "model zero-rate shocks; not regulatory scenarios or capital calculations",
             "limitations": "no credit, prepayment, deposit behavior, optionality or multiple projection curves",
         },
-        "contracts": rows, "base": base, "scenarios": scenarios,
+        "contracts": rows, "base": base, "monthly": monthly, "scenarios": scenarios,
         "repricing_gap": repricing_gap, "maturity_gap": maturity_gap,
     }

@@ -107,21 +107,41 @@ def _lifecycle(result):
 
 
 def _alm(result):
+    version = result.get("schema_version", 1)
+    if version not in (1, 2):
+        raise ValueError(f"unsupported ALM result version {version}")
     base = result["base"]
+    currency = result["currency"]
     columns = st.columns(4)
     for column, (key, label) in zip(columns, (
         ("asset_pv", "资产 PV"), ("liability_pv", "负债 PV"),
         ("eve", "经济价值 EVE"), ("nii_12m", "12个月 NII")), strict=True):
-        column.metric(f"{label}（USD）", f"{base[key]:,.2f}")
+        column.metric(f"{label}（{currency}）", f"{base[key]:,.2f}")
     st.caption(f"估值日 {result['as_of']}；NII计提截至 {result['nii_horizon_end']}。"
                "已开始浮息期使用已知fixing，未来期随压力曲线重新投影。")
     rows = pd.DataFrame(result["scenarios"])
     figure = go.Figure()
     figure.add_bar(x=rows["name"], y=rows["delta_eve"], name="EVE变化")
     figure.add_bar(x=rows["name"], y=rows["delta_nii"], name="12个月NII变化")
-    figure.update_layout(yaxis_title="USD", template="plotly_white", barmode="group", height=340)
+    figure.update_layout(yaxis_title=currency, template="plotly_white", barmode="group", height=340)
     st.plotly_chart(figure, width="stretch", key="alm_stresses")
-    st.dataframe(rows.drop(columns=["shock_bps"]), hide_index=True, key="alm_scenarios")
+    st.dataframe(rows[["name", "eve", "nii_12m", "delta_eve", "delta_nii"]],
+                 hide_index=True, key="alm_scenarios")
+    if "monthly" in result:
+        selected = st.selectbox("分析情景", [r["name"] for r in result["scenarios"]], key="alm_scenario")
+        stress = next(r for r in result["scenarios"] if r["name"] == selected)
+        monthly = go.Figure()
+        monthly.add_scatter(x=[r["end"] for r in result["monthly"]],
+                            y=[r["nii"] for r in result["monthly"]], name="基准NII")
+        monthly.add_scatter(x=[r["end"] for r in stress["monthly"]],
+                            y=[r["nii"] for r in stress["monthly"]], name="情景NII")
+        monthly.update_layout(yaxis_title=currency, template="plotly_white", height=300)
+        st.plotly_chart(monthly, width="stretch", key="alm_monthly")
+        st.caption("月窗以估值日为锚；按应计统计。合同贡献取资产正、负债负。")
+        st.dataframe(pd.DataFrame(stress["contributions"]), hide_index=True, key="alm_contributions")
+        st.dataframe(pd.DataFrame(result["contracts"])[[
+            "name", "side", "notional", "accruing_principal", "pending_principal", "remaining_principal"
+        ]], hide_index=True, key="alm_balances")
     st.write("下一次重定价缺口")
     st.dataframe(pd.DataFrame(result["repricing_gap"]), hide_index=True, key="alm_repricing")
     st.write("本金到期缺口")

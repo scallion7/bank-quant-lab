@@ -150,9 +150,14 @@ def test_nine_tabs_show_ledger_and_alm_metrics_tables_and_charts_from_same_resul
                        ("eve", "经济价值 EVE"), ("nii_12m", "12个月 NII")):
         assert metrics[f"{label}（USD）"] == f"{expected['base'][key]:,.2f}"
     stress = pd.DataFrame(expected["scenarios"])
-    pd.testing.assert_frame_equal(_frame(alm, "delta_eve"), stress.drop(columns=["shock_bps"]))
-    pd.testing.assert_frame_equal(alm.dataframe[1].value, pd.DataFrame(expected["repricing_gap"]))
-    pd.testing.assert_frame_equal(alm.dataframe[2].value, pd.DataFrame(expected["maturity_gap"]))
+    pd.testing.assert_frame_equal(_frame(alm, "eve"),
+                                  stress[["name", "eve", "nii_12m", "delta_eve", "delta_nii"]])
+    gaps = [item.value for item in alm.dataframe if "bucket" in item.value.columns]
+    pd.testing.assert_frame_equal(gaps[0], pd.DataFrame(expected["repricing_gap"]))
+    pd.testing.assert_frame_equal(gaps[1], pd.DataFrame(expected["maturity_gap"]))
+    contributions = next(item.value for item in alm.dataframe
+                         if "delta_eve" in item.value.columns and "eve" not in item.value.columns)
+    pd.testing.assert_frame_equal(contributions, pd.DataFrame(expected["scenarios"][0]["contributions"]))
     chart = json.loads(alm.get("plotly_chart")[0].proto.spec)
     for trace, field in zip(chart["data"], ("delta_eve", "delta_nii"), strict=True):
         assert list(_plot_values(trace["x"])) == list(stress["name"])
