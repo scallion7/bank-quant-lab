@@ -188,6 +188,6 @@ uv run --locked ruff check src tests app.py
 
 ## 首版交付边界与后续
 
-版本以安装元数据为唯一来源，CLI `--version`与界面一致。根仓库[自动检查配置](../.github/workflows/fixed-income-risk.yml)执行锁定安装、Ruff、离线tests和demo；本地验证结果不冒充远程Actions执行记录。完整示例需要源码仓库中的configs和app，计算库可以通过上述模块接口调用；不额外引入HTTP服务。
+首个展示版本以本地Git标签`fixed-income-v1.0.0`固定。版本号以安装元数据为唯一来源，CLI `--version`与界面一致。根仓库[自动检查配置](../.github/workflows/fixed-income-risk.yml)执行锁定安装、Ruff、离线tests和demo；本地验证结果不冒充远程Actions执行记录。完整示例需要源码仓库中的configs和app，计算库可以通过上述模块接口调用；不额外引入HTTP服务。
 
 首版交付固收研究与展示功能。资产负债管理先复用曲线/现金流做合同期限缺口及经济价值分析，信用风险先完成贷款时间数据与标签可得性核查；两者仍是独立后续子项目。国内数据、实券、不规则首尾期及动态融资按数据条件和岗位需求扩展。旧测试期已经使用，新的策略研究须另定协议。

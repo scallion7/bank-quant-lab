@@ -114,7 +114,7 @@ Base d988f3d；ASK=never、effort=balanced、assurance=draft；5个MUST阶段、
 | V1 | 报价差分、曲线传导与短端压力基础 | `uv run --locked pytest tests/test_quote_risk.py tests/test_treasury.py` | 通过 |
 | V2 | 报价对冲、报告及界面整合 | `uv run --locked pytest` | 通过 |
 | V3 | 离线demo、版本与交付检查 | `uv run --locked bank-risk demo` | 通过 |
-| V4 | 干净环境、实际数据、独立审阅与首版 | `uv run --locked ruff check src tests app.py` | 待执行 |
+| V4 | 干净环境、实际数据、独立审阅与首版 | `uv run --locked ruff check src tests app.py` | 通过 |
 
 ### 执行记录
 
@@ -129,6 +129,9 @@ Base d988f3d；ASK=never、effort=balanced、assurance=draft；5个MUST阶段、
 
 - V4独立环境：从20e1568的Git已跟踪文件临时检出，没有data/raw或原.venv；独立环境使用本机缓存离线锁定安装，确认import来自临时检出。版本、12项demo检查、Ruff及398项完整测试全部通过，原报告字节保持，临时环境/检出均已删除。本地服务127.0.0.1:35629的health及首页HTTP200，检查后已停止自启进程。
 - 假设审阅第1轮：未报告未声明语义或计算bug，指出A-054将误差/验收容限比值误称“相对误差”。现已修正该行（Source=sweep），公式/实现/报告/UI标签本来一致，未改数值代码。原始回复只追加到现有SILENT_ASSUMPTION_SWEEP.json/showcase_review，待第二轮核对；same-family/provisional。
+
+- 第2轮确认唯一描述问题已解决，semantic_undeclared=0、stale_rows=0、bugs=0；原始回复只追加到同一showcase_review。审阅仍为same-family/provisional，不能替代整体正确性或生产认证。后续仅更新验收记录，没有更改已验收的数值/界面代码。
+- V0–V4所有MUST验收完成，无存活占位。固收首版1.0.0已形成，以本地fixed-income-v1.0.0标签固定；没有远程发布、常驻服务、重复报告或数据快照。原历史研究、性能结果及来源保留，ALM/信用风险不计入已完成功能。
 
 ### 首版后的独立开发
 
