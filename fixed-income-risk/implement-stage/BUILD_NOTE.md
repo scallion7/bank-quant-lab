@@ -74,14 +74,17 @@ ASK=never、effort=balanced、assurance=draft；Base b8b3272。沿用单份规�
 
 | 阶段 | 功能 | 验收命令 | 状态 |
 |---|---|---|---|
-| M0 | 市场来源路由到既有日期章节 | `uv run --locked bank-risk dated --source treasury --date 2026-11-13` | 待执行 |
-| M1 | 官方par读取、模型零息构建及重定价 | `uv run --locked pytest tests/test_treasury.py` | 待执行 |
+| M0 | 市场来源路由到既有日期章节 | `uv run --locked bank-risk dated --source treasury --date 2026-11-13` | 通过 |
+| M1 | 官方par读取、模型零息构建及重定价 | `uv run --locked pytest tests/test_treasury.py` | 通过 |
 | M2 | 共享求解器与日期对冲 | `uv run --locked pytest` | 待执行 |
 | M3 | 第五页来源切换/曲线/对冲展示 | `uv run --locked pytest tests/test_app.py` | 待执行 |
 | M4 | 原始数据实测、独立复核与说明 | `uv run --locked ruff check src tests app.py` | 待执行 |
 
 - 来源调查：官方par及bill年度XML均可HTTP200获取，2026-11-13存在。bill有CUSIP/到期，但缺真实报价结算日，最近拍卖券可能尚未发行；本轮选择单一par来源及显式理论工具转换，不进行含未确认结算语义的bill/GSW拼接。只读探测未写原始文件。
 - 复用调查：ZeroCurve、DateCurve、原子下载/报告模式、现有SLSQP及第五页可复用；不引入新依赖/框架。金融约定A-038–049先于依赖实现记录。
+
+- M0：来源路由占位已跑通并提交e6dacce；M1已替换为真实计算，无占位数字。
+- M1：291项累计测试与Ruff通过；2026年度官方XML下载成功，有效219日、最新2026-11-16。精确选择2026-11-13跑通日期估值；来源和标定误差见唯一analysis.json的dated_bonds.provenance。原年度/历史/性能章节与b8b3272逐字段相同，没有重跑历史研究。
 
 ## 后续待研究（第四阶段之后）
 

@@ -28,6 +28,9 @@ def main() -> None:
     analysis.add_argument("--data-path", type=Path, default=Path("data/raw/gsw.csv"))
     fetch = sub.add_parser("fetch-gsw", help="下载官方拟合零息曲线到唯一原始文件")
     fetch.add_argument("--data-path", type=Path, default=Path("data/raw/gsw.csv"))
+    treasury = sub.add_parser("fetch-treasury", help="下载官方年度par报价到唯一原始XML")
+    treasury.add_argument("--year", type=int, required=True)
+    treasury.add_argument("--data-path", type=Path, default=Path("data/raw/treasury_par.xml"))
     research = sub.add_parser("research", help="运行冻结协议的保留历史情景研究及性能基准")
     research.add_argument("--protocol", type=Path, default=Path("configs/research.json"))
     research.add_argument("--data-path", type=Path, default=Path("data/raw/gsw.csv"))
@@ -40,21 +43,24 @@ def main() -> None:
     dated.add_argument("--treasury-path", type=Path, default=Path("data/raw/treasury_par.xml"))
     args = parser.parse_args()
     try:
+        if args.command == "fetch-treasury":
+            from .treasury import fetch_treasury
+
+            print(json.dumps(fetch_treasury(args.year, args.data_path), ensure_ascii=False, indent=2))
+            return
         if args.command == "dated":
+            from .config import load_dated_config
+            from .dated_pipeline import analyze_dated, analyze_treasury_dated
+
+            config = load_dated_config(args.config)
             if args.source == "treasury":
                 if args.date is None:
                     raise ValueError("--source treasury requires an exact --date")
-                # PLACEHOLDER: M0 routing only; official-data construction lands at M1.
-                write_dated_report({"status": "spine_only", "source": "treasury",
-                                    "description": "市场来源路由已接通，尚未进行曲线计算"}, args.output)
-                print(f"已连接 {args.output} 的市场来源入口；尚无计算结果")
-                return
-            if args.date is not None:
-                raise ValueError("--date is only valid with --source treasury")
-            from .config import load_dated_config
-            from .dated_pipeline import analyze_dated
-
-            section = analyze_dated(load_dated_config(args.config))
+                section = analyze_treasury_dated(config, args.date, args.treasury_path)
+            else:
+                if args.date is not None:
+                    raise ValueError("--date is only valid with --source treasury")
+                section = analyze_dated(config)
             write_dated_report(section, args.output)
             print(f"已更新 {args.output} 的日期化估值；结算日={section['settlement_date']}，"
                   f"结算全价金额={section['totals']['dirty_value']:,.2f} USD，"

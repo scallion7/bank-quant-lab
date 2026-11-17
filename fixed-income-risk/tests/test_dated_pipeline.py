@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from bank_risk.config import load_config, load_dated_config, validate_dated_config
-from bank_risk.dated_pipeline import analyze_dated
+from bank_risk.dated_pipeline import analyze_dated, analyze_treasury_dated
 from bank_risk.pipeline import analyze, write_dated_report, write_report, write_research_report
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -118,3 +118,35 @@ def test_dated_cli_entry_and_failure_preserve_report(config, tmp_path):
     assert result.returncode == 2
     assert "Traceback" not in result.stderr
     assert output.read_bytes() == before
+
+
+def test_market_cli_exact_date_and_source_survive_to_canonical_report(config, tmp_path):
+    from bank_risk.treasury import PAR_NODES
+
+    xml = tmp_path / "par.xml"
+    fields = ''.join(f'<d:{column}>4.0</d:{column}>' for column, _ in PAR_NODES)
+    xml.write_text(
+        '<feed xmlns="http://www.w3.org/2005/Atom" '
+        'xmlns:d="http://schemas.microsoft.com/ado/2007/08/dataservices" '
+        'xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata">'
+        '<entry><content><m:properties><d:NEW_DATE>2026-11-12T00:00:00</d:NEW_DATE>'
+        f'{fields}</m:properties></content></entry></feed>')
+    report = analyze_treasury_dated(config, "2026-11-12", xml)
+    assert report["provenance"]["source"] == "treasury_par_bootstrap"
+    assert report["provenance"]["observation_date"] == report["trade_date"] == "2026-11-12"
+    assert report["config"]["curve"]["reference_date"] == "2026-11-12"
+    assert report["config"]["curve"]["rates"] != config["curve"]["rates"]
+    assert config["trade_date"] == "2026-11-13"  # caller input detached
+    assert report["provenance"]["calibration"]["max_quote_error_bps"] <= 1e-6
+    output = tmp_path / "analysis.json"
+    command = [sys.executable, "-m", "bank_risk.cli", "dated", "--config",
+               str(ROOT / "configs/dated_bonds.json"), "--source", "treasury",
+               "--treasury-path", str(xml), "--output", str(output)]
+    result = subprocess.run(command + ["--date", "2026-11-12"], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(output.read_text())["dated_bonds"] == report
+    before = output.read_bytes()
+    for suffix in ([], ["--date", "2026-11-13"]):
+        result = subprocess.run(command + suffix, capture_output=True, text=True)
+        assert result.returncode == 2 and "Traceback" not in result.stderr
+        assert output.read_bytes() == before

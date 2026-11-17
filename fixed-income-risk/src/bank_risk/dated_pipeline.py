@@ -14,6 +14,27 @@ from .core import ZeroCurve
 from .dated import DateCurve, DatedBond, parse_date, settlement_date, value_dated_bond
 
 
+def analyze_treasury_dated(config: dict, observation_date: str, data_path) -> dict:
+    """Use one exact official par observation and disclose the model zero construction."""
+    from .treasury import load_treasury_curve
+
+    zero, provenance = load_treasury_curve(data_path, observation_date)
+    effective = copy.deepcopy(config)
+    effective["trade_date"] = observation_date
+    effective["curve"] = {
+        "reference_date": observation_date, "source": "provided",
+        "description": "由同日Treasury par报价按项目理论工具约定构建；非官方零息曲线",
+        "tenors": list(zero.tenors), "rates": list(zero.rates),
+    }
+    result = analyze_dated(effective)
+    result["provenance"] = {**provenance, "curve_reference_date": observation_date}
+    result["limitations"].extend([
+        "官方输入为par CMT，零息率由项目模型标定；短端转换/1月以内常数零息假设不是观测报价",
+        "标定误差只证明理论工具重定价一致，不表示还原官方曲线或具备可交易无套利性质",
+    ])
+    return result
+
+
 def _total(values) -> float:
     try:
         total = math.fsum(values)
