@@ -177,3 +177,19 @@ def test_cli_research_persists_canonical_sections_and_blocks_protocol_reselectio
     assert result.returncode == 2
     assert "used test protocol changed" in result.stderr
     assert output.read_bytes() == before
+
+
+@pytest.mark.parametrize("old", [{}, {"study_id": "partial"}, [], 1])
+def test_cli_malformed_previous_study_fails_cleanly_before_reading_data(tmp_path, old):
+    output = tmp_path / "analysis.json"
+    output.write_text(json.dumps({"historical_study": old}))
+    before = output.read_bytes()
+    result = subprocess.run([
+        sys.executable, "-m", "bank_risk.cli", "research", "--protocol",
+        str(ROOT / "configs/research.json"), "--data-path", str(tmp_path / "absent.csv"),
+        "--output", str(output),
+    ], capture_output=True, text=True)
+    assert result.returncode == 2
+    assert "existing historical_study requires" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert output.read_bytes() == before

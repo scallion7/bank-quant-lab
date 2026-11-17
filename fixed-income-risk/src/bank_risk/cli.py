@@ -8,7 +8,7 @@ from pathlib import Path
 from .config import load_config
 from .core import ZeroCurve
 from .data import fetch_gsw, load_gsw
-from .pipeline import analyze, write_report, write_research_report
+from .pipeline import analyze, check_study_protocol, write_report, write_research_report
 
 
 def main() -> None:
@@ -40,10 +40,7 @@ def main() -> None:
                 previous = json.loads(args.output.read_text(encoding="utf-8"))
                 if not isinstance(previous, dict):
                     raise ValueError("existing report must be a JSON object")
-                old = previous.get("historical_study")
-                if (old and old["study_id"] == protocol["study_id"]
-                        and old["protocol_sha256"] != hashlib.sha256(protocol_raw).hexdigest()):
-                    raise ValueError("used test protocol changed; use a new, explicitly exploratory study_id")
+                check_study_protocol(previous, protocol["study_id"], hashlib.sha256(protocol_raw).hexdigest())
             study, benchmark = run_research(args.protocol, args.data_path)
             config = load_config(args.protocol.resolve().parent.parent / protocol["portfolio_config"])
             curve = ZeroCurve(study["anchor"]["tenors"], study["anchor"]["zero_rates"])

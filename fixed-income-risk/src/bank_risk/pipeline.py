@@ -104,12 +104,22 @@ def write_research_report(study: dict, benchmark: dict, path: Path | str, snapsh
     output = json.loads(path.read_text(encoding="utf-8")) if path.exists() else copy.deepcopy(snapshot)
     if not isinstance(output, dict):
         raise ValueError("existing canonical report must be a JSON object")
-    old = output.get("historical_study")
-    if (old and old["study_id"] == study["study_id"]
-            and old["protocol_sha256"] != study["protocol_sha256"]):
-        raise ValueError("used test protocol changed; use a new, explicitly exploratory study_id")
+    check_study_protocol(output, study["study_id"], study["protocol_sha256"])
     output.update(historical_study=study, benchmark=benchmark)
     _atomic_report(output, path)
+
+
+def check_study_protocol(report: dict, study_id: str, protocol_sha256: str) -> None:
+    """Reject malformed previous study identities and undisclosed protocol reselection."""
+    old = report.get("historical_study")
+    if old is None:
+        return
+    if (not isinstance(old, dict)
+            or any(not isinstance(old.get(key), str) or not old[key].strip()
+                   for key in ("study_id", "protocol_sha256"))):
+        raise ValueError("existing historical_study requires string study_id and protocol_sha256")
+    if old["study_id"] == study_id and old["protocol_sha256"] != protocol_sha256:
+        raise ValueError("used test protocol changed; use a new, explicitly exploratory study_id")
 
 
 def _atomic_report(report: dict, path: Path) -> None:
