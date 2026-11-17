@@ -10582,7 +10582,39 @@
           "notional": 1000000.0,
           "end_of_month": true
         }
-      ]
+      ],
+      "hedge_bonds": [
+        {
+          "name": "Hedge-Nov-2028",
+          "dated_date": "2024-11-15",
+          "maturity_date": "2028-11-15",
+          "coupon_rate": 0.04,
+          "notional": 1000000.0,
+          "end_of_month": false
+        },
+        {
+          "name": "Hedge-Nov-2031",
+          "dated_date": "2024-11-15",
+          "maturity_date": "2031-11-15",
+          "coupon_rate": 0.04,
+          "notional": 1000000.0,
+          "end_of_month": false
+        },
+        {
+          "name": "Hedge-Nov-2033",
+          "dated_date": "2024-11-15",
+          "maturity_date": "2033-11-15",
+          "coupon_rate": 0.04,
+          "notional": 1000000.0,
+          "end_of_month": false
+        }
+      ],
+      "hedging": {
+        "gross_limit": 3.0,
+        "per_instrument_limit": 1.5,
+        "cost_bps": 2.0,
+        "ridge": 0.0001
+      }
     },
     "trade_date": "2026-11-13",
     "settlement_date": "2026-11-16",
@@ -10881,6 +10913,8 @@
       "quoted_price_unit": "per 100 face",
       "value_unit": "USD",
       "dv01": "central +/-1bp continuous-zero parallel shift, settlement dirty USD/bp",
+      "key_rate_dv01": "central +/-1bp per continuous-zero node, including settlement denominator; not CMT quote risk",
+      "hedging": "same settlement dirty USD; signed million-face weights; cost deducted once; fixed cash",
       "rounding": "full precision; display formatting only; no auction settlement rounding"
     },
     "settlement_discount_factor": 0.9996664769473296,
@@ -11012,7 +11046,21 @@
             "settlement_pv": 881349.8207361298
           }
         ],
-        "dv01": 278.1275737673277
+        "dv01": 278.1275737673277,
+        "key_rate_dv01": [
+          -0.7465285853832029,
+          -0.05445801222231239,
+          0.0,
+          0.0,
+          0.0,
+          0.9782121941680089,
+          3.3138350548688322,
+          7.240407783188857,
+          266.30653263034765,
+          1.0895726439193822,
+          0.0,
+          0.0
+        ]
       },
       {
         "name": "EOM-Aug-2030",
@@ -11163,7 +11211,21 @@
             "settlement_pv": 1273468.311672617
           }
         ],
-        "dv01": 521.6782050117617
+        "dv01": 521.6782050117617,
+        "key_rate_dv01": [
+          -1.1418195326114073,
+          -0.08329382597003132,
+          0.0,
+          0.4431945598917082,
+          0.5431835763156414,
+          1.0528872788418084,
+          5.558645378332585,
+          12.212900192476809,
+          305.71182562573813,
+          197.38067319174297,
+          0.0,
+          0.0
+        ]
       },
       {
         "name": "Leap-Feb-2028",
@@ -11270,7 +11332,21 @@
             "settlement_pv": 958101.7066026223
           }
         ],
-        "dv01": 125.20177854970098
+        "dv01": 125.20177854970098,
+        "key_rate_dv01": [
+          -0.7601190478890203,
+          -0.055449413775932044,
+          0.0,
+          0.22980458656093106,
+          0.2816507432726212,
+          0.5459415519726463,
+          88.22234992397716,
+          36.73759999405593,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
       }
     ],
     "totals": {
@@ -11279,20 +11355,128 @@
       "accrued_interest": 21912.983425414364,
       "valuation_pv": 3456210.1317413338,
       "notional": 3500000.0,
-      "dv01": 925.0075573287904
+      "dv01": 925.0075573287904,
+      "key_rate_dv01": [
+        -2.6484671658836305,
+        -0.19320125196827576,
+        0.0,
+        0.6729991464526393,
+        0.8248343195882626,
+        2.5770410249824636,
+        97.09483035717858,
+        56.19090796972159,
+        572.0183582560858,
+        198.47024583566235,
+        0.0,
+        0.0
+      ]
     },
     "scenarios": [
       {
         "name": "parallel_up_100bp",
         "shock_bps": 100,
         "dirty_value": 3366298.404350691,
-        "settlement_pnl": -91064.837733333
+        "settlement_pnl": -91064.837733333,
+        "hedge_results": {
+          "none": {
+            "gross_pnl": -91064.837733333,
+            "net_pnl": -91064.837733333
+          },
+          "parallel": {
+            "gross_pnl": -1263.5097767433763,
+            "net_pnl": -1637.8738648395656
+          },
+          "key_rate": {
+            "gross_pnl": -60193.01394167276,
+            "net_pnl": -60370.61541682465
+          }
+        }
       },
       {
         "name": "parallel_down_100bp",
         "shock_bps": -100,
         "dirty_value": 3551332.7547223293,
-        "settlement_pnl": 93969.51263830531
+        "settlement_pnl": 93969.51263830531,
+        "hedge_results": {
+          "none": {
+            "gross_pnl": 93969.51263830531,
+            "net_pnl": 93969.51263830531
+          },
+          "parallel": {
+            "gross_pnl": -1306.0097792141314,
+            "net_pnl": -1680.3738673103207
+          },
+          "key_rate": {
+            "gross_pnl": 61709.278322369806,
+            "net_pnl": 61531.67684721792
+          }
+        }
+      },
+      {
+        "name": "steepener_100bp",
+        "shock_bps": [
+          -50.0,
+          -49.193843062026126,
+          -48.36028135562255,
+          -47.52671964921896,
+          -46.69315794281538,
+          -45.02603453000822,
+          -40.02466429158674,
+          -30.02192381474377,
+          -20.019183337900795,
+          -0.013702384214859364,
+          19.99177856947108,
+          50.0
+        ],
+        "dirty_value": 3474478.425878859,
+        "settlement_pnl": 17115.183794835117,
+        "hedge_results": {
+          "none": {
+            "gross_pnl": 17115.183794835117,
+            "net_pnl": 17115.183794835117
+          },
+          "parallel": {
+            "gross_pnl": 25660.109230199036,
+            "net_pnl": 25285.745142102845
+          },
+          "key_rate": {
+            "gross_pnl": 15257.437918821463,
+            "net_pnl": 15079.836443669572
+          }
+        }
+      },
+      {
+        "name": "flattener_100bp",
+        "shock_bps": [
+          50.0,
+          49.193843062026126,
+          48.36028135562255,
+          47.52671964921896,
+          46.69315794281538,
+          45.02603453000822,
+          40.02466429158674,
+          30.02192381474377,
+          20.019183337900795,
+          0.013702384214859364,
+          -19.99177856947108,
+          -50.0
+        ],
+        "dirty_value": 3440334.6509673446,
+        "settlement_pnl": -17028.591116679367,
+        "hedge_results": {
+          "none": {
+            "gross_pnl": -17028.591116679367,
+            "net_pnl": -17028.591116679367
+          },
+          "parallel": {
+            "gross_pnl": -25733.421376371174,
+            "net_pnl": -26107.785464467364
+          },
+          "key_rate": {
+            "gross_pnl": -15188.094827458452,
+            "net_pnl": -15365.696302610342
+          }
+        }
       }
     ],
     "limitations": [
@@ -11301,9 +11485,668 @@
       "T+n为显式模型约定；FederalReserve营业日不代表所有证券市场开盘日",
       "结算当天现金流排除，未实施除息窗口、短/长首尾期及发行结算舍入",
       "曲线参考日必须等于交易日；缺失短端/长端直接报错，GSW不自动补短端",
-      "结算PV风险只衡量固定日期下的瞬时曲线冲击，未接入原年度对冲/历史研究",
+      "结算全价风险只衡量固定日期下的瞬时零息曲线冲击，不是CMT报价敏感度或持有期收益",
+      "日期对冲独立于原年度/历史研究；模拟工具不包含实际融资、保证金、滑点或成交条件",
       "官方输入为par CMT，零息率由项目模型标定；短端转换/1月以内常数零息假设不是观测报价",
       "标定误差只证明理论工具重定价一致，不表示还原官方曲线或具备可交易无套利性质"
-    ]
+    ],
+    "hedging": {
+      "instruments": [
+        "Hedge-Nov-2028",
+        "Hedge-Nov-2031",
+        "Hedge-Nov-2033"
+      ],
+      "unit_notional": 1000000.0,
+      "risk_matrix_rank": 3,
+      "condition_number": 2.7919807543402633,
+      "methods": {
+        "none": {
+          "weights": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gross_notional": 0.0,
+          "cost": 0.0,
+          "cash_position": 0.0,
+          "residual_key_rate_dv01": [
+            -2.6484671658836305,
+            -0.19320125196827576,
+            0.0,
+            0.6729991464526393,
+            0.8248343195882626,
+            2.5770410249824636,
+            97.09483035717858,
+            56.19090796972159,
+            572.0183582560858,
+            198.47024583566235,
+            0.0,
+            0.0
+          ],
+          "residual_dv01": 925.0075573287904,
+          "solver": {
+            "success": true,
+            "message": "Unhedged baseline; no optimization",
+            "iterations": 0,
+            "max_constraint_violation": 0.0
+          },
+          "objective": 0.9999999999999999,
+          "objective_risk_metric": "key_rate",
+          "risk_scale": 615.7881868058284,
+          "risk_scale_unit": "USD/bp"
+        },
+        "parallel": {
+          "weights": [
+            -0.14487174925409352,
+            -0.7057527901909254,
+            -1.0211959010359284
+          ],
+          "gross_notional": 1871820.4404809473,
+          "cost": 374.36408809618945,
+          "cash_position": 1775564.8781057207,
+          "residual_key_rate_dv01": [
+            -1.2880325102054577,
+            -0.09395981820508428,
+            0.0,
+            0.6729991464526393,
+            0.8248343195882626,
+            0.7460034448521475,
+            90.8919261650928,
+            16.76088156574653,
+            542.5746197869432,
+            -120.49947037911369,
+            -528.5162959134205,
+            -1.8789064544100003
+          ],
+          "residual_dv01": 0.1946060062948618,
+          "solver": {
+            "success": true,
+            "message": "Optimization terminated successfully",
+            "iterations": 10,
+            "max_constraint_violation": 0.0
+          },
+          "objective": 0.0002645160776379095,
+          "objective_risk_metric": "parallel",
+          "risk_scale": 925.0075484918198,
+          "risk_scale_unit": "USD/bp"
+        },
+        "key_rate": {
+          "weights": [
+            -0.3132568350364795,
+            -0.5436903492348684,
+            -0.031060191488102195
+          ],
+          "gross_notional": 888007.3757594501,
+          "cost": 177.60147515189,
+          "cash_position": 857173.047085105,
+          "residual_key_rate_dv01": [
+            -1.9917050950531563,
+            -0.14529155687860204,
+            0.0,
+            0.6729991464526393,
+            0.8248343195882626,
+            1.7083813815350835,
+            94.15212038640483,
+            -6.193193225669681,
+            561.8139910293319,
+            -23.82158546112686,
+            -17.50426450299899,
+            -0.05714789317407624
+          ],
+          "residual_dv01": 609.459146959724,
+          "solver": {
+            "success": true,
+            "message": "Optimization terminated successfully",
+            "iterations": 23,
+            "max_constraint_violation": 3.122502256758253e-17
+          },
+          "objective": 0.8582766535112676,
+          "objective_risk_metric": "key_rate",
+          "risk_scale": 615.7881868058284,
+          "risk_scale_unit": "USD/bp"
+        }
+      },
+      "unit_positions": [
+        {
+          "name": "Hedge-Nov-2028",
+          "dated_date": "2024-11-15",
+          "maturity_date": "2028-11-15",
+          "coupon_rate": 0.04,
+          "notional": 1000000.0,
+          "end_of_month": false,
+          "dirty_value": 983337.8673741602,
+          "clean_value": 983227.3701365911,
+          "accrued_interest": 110.49723756906077,
+          "dirty_price": 98.33378673741602,
+          "clean_price": 98.32273701365911,
+          "accrued_per_100": 0.011049723756906077,
+          "valuation_pv": 983009.9015268271,
+          "settlement_discount_factor": 0.9996664769473296,
+          "cashflows": [
+            {
+              "accrual_start": "2024-11-15",
+              "accrual_end": "2025-05-15",
+              "payment_date": "2025-05-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": false,
+              "discount_factor": null,
+              "settlement_pv": 0.0
+            },
+            {
+              "accrual_start": "2025-05-15",
+              "accrual_end": "2025-11-15",
+              "payment_date": "2025-11-17",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": false,
+              "discount_factor": null,
+              "settlement_pv": 0.0
+            },
+            {
+              "accrual_start": "2025-11-15",
+              "accrual_end": "2026-05-15",
+              "payment_date": "2026-05-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": false,
+              "discount_factor": null,
+              "settlement_pv": 0.0
+            },
+            {
+              "accrual_start": "2026-05-15",
+              "accrual_end": "2026-11-15",
+              "payment_date": "2026-11-16",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": false,
+              "discount_factor": null,
+              "settlement_pv": 0.0
+            },
+            {
+              "accrual_start": "2026-11-15",
+              "accrual_end": "2027-05-15",
+              "payment_date": "2027-05-17",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.9780694745746649,
+              "settlement_pv": 19567.91584251949
+            },
+            {
+              "accrual_start": "2027-05-15",
+              "accrual_end": "2027-11-15",
+              "payment_date": "2027-11-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.954795109759989,
+              "settlement_pv": 19102.273243684962
+            },
+            {
+              "accrual_start": "2027-11-15",
+              "accrual_end": "2028-05-15",
+              "payment_date": "2028-05-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.9315353972310019,
+              "settlement_pv": 18636.92378833431
+            },
+            {
+              "accrual_start": "2028-05-15",
+              "accrual_end": "2028-11-15",
+              "payment_date": "2028-11-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 1000000.0,
+              "total_amount": 1020000.0,
+              "included": true,
+              "discount_factor": 0.9075704920544255,
+              "settlement_pv": 926030.7544996215
+            }
+          ],
+          "dv01": 190.87474078754894,
+          "key_rate_dv01": [
+            -0.7532729054801166,
+            -0.054949999088421464,
+            0.0,
+            0.0,
+            0.0,
+            0.9782121941680089,
+            3.3138350548688322,
+            185.8624182937201,
+            1.528498126543127,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Hedge-Nov-2031",
+          "dated_date": "2024-11-15",
+          "maturity_date": "2031-11-15",
+          "coupon_rate": 0.04,
+          "notional": 1000000.0,
+          "end_of_month": false,
+          "dirty_value": 956734.4250295379,
+          "clean_value": 956623.9277919688,
+          "accrued_interest": 110.49723756906077,
+          "dirty_price": 95.67344250295379,
+          "clean_price": 95.66239277919688,
+          "accrued_per_100": 0.011049723756906077,
+          "valuation_pv": 956415.3320435071,
+          "settlement_discount_factor": 0.9996664769473296,
+          "cashflows": [
+            {
+              "accrual_start": "2024-11-15",
+              "accrual_end": "2025-05-15",
+              "payment_date": "2025-05-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": false,
+              "discount_factor": null,
+              "settlement_pv": 0.0
+            },
+            {
+              "accrual_start": "2025-05-15",
+              "accrual_end": "2025-11-15",
+              "payment_date": "2025-11-17",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": false,
+              "discount_factor": null,
+              "settlement_pv": 0.0
+            },
+            {
+              "accrual_start": "2025-11-15",
+              "accrual_end": "2026-05-15",
+              "payment_date": "2026-05-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": false,
+              "discount_factor": null,
+              "settlement_pv": 0.0
+            },
+            {
+              "accrual_start": "2026-05-15",
+              "accrual_end": "2026-11-15",
+              "payment_date": "2026-11-16",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": false,
+              "discount_factor": null,
+              "settlement_pv": 0.0
+            },
+            {
+              "accrual_start": "2026-11-15",
+              "accrual_end": "2027-05-15",
+              "payment_date": "2027-05-17",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.9780694745746649,
+              "settlement_pv": 19567.91584251949
+            },
+            {
+              "accrual_start": "2027-05-15",
+              "accrual_end": "2027-11-15",
+              "payment_date": "2027-11-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.954795109759989,
+              "settlement_pv": 19102.273243684962
+            },
+            {
+              "accrual_start": "2027-11-15",
+              "accrual_end": "2028-05-15",
+              "payment_date": "2028-05-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.9315353972310019,
+              "settlement_pv": 18636.92378833431
+            },
+            {
+              "accrual_start": "2028-05-15",
+              "accrual_end": "2028-11-15",
+              "payment_date": "2028-11-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.9075704920544255,
+              "settlement_pv": 18157.46577450238
+            },
+            {
+              "accrual_start": "2028-11-15",
+              "accrual_end": "2029-05-15",
+              "payment_date": "2029-05-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.8856692312051452,
+              "settlement_pv": 17719.294417268116
+            },
+            {
+              "accrual_start": "2029-05-15",
+              "accrual_end": "2029-11-15",
+              "payment_date": "2029-11-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.8637802649543601,
+              "settlement_pv": 17281.36903404176
+            },
+            {
+              "accrual_start": "2029-11-15",
+              "accrual_end": "2030-05-15",
+              "payment_date": "2030-05-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.8427339637678504,
+              "settlement_pv": 16860.30257494075
+            },
+            {
+              "accrual_start": "2030-05-15",
+              "accrual_end": "2030-11-15",
+              "payment_date": "2030-11-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.8217385728337225,
+              "settlement_pv": 16440.254660595532
+            },
+            {
+              "accrual_start": "2030-11-15",
+              "accrual_end": "2031-05-15",
+              "payment_date": "2031-05-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.801475210051909,
+              "settlement_pv": 16034.852193891005
+            },
+            {
+              "accrual_start": "2031-05-15",
+              "accrual_end": "2031-11-15",
+              "payment_date": "2031-11-17",
+              "coupon_amount": 20000.0,
+              "principal_amount": 1000000.0,
+              "total_amount": 1020000.0,
+              "included": true,
+              "discount_factor": 0.7810470369753391,
+              "settlement_pv": 796933.7734997596
+            }
+          ],
+          "dv01": 437.48998705029953,
+          "key_rate_dv01": [
+            -0.7328936920966953,
+            -0.053463369607925415,
+            0.0,
+            0.0,
+            0.0,
+            0.9782121941098012,
+            3.3138350548688322,
+            7.240407783247065,
+            16.921349441516213,
+            407.08583642094163,
+            2.7367025812272914,
+            0.0
+          ]
+        },
+        {
+          "name": "Hedge-Nov-2033",
+          "dated_date": "2024-11-15",
+          "maturity_date": "2033-11-15",
+          "coupon_rate": 0.04,
+          "notional": 1000000.0,
+          "end_of_month": false,
+          "dirty_value": 938373.6992394285,
+          "clean_value": 938263.2020018594,
+          "accrued_interest": 110.49723756906077,
+          "dirty_price": 93.83736992394284,
+          "clean_price": 93.82632020018595,
+          "accrued_per_100": 0.011049723756906077,
+          "valuation_pv": 938060.7299787126,
+          "settlement_discount_factor": 0.9996664769473296,
+          "cashflows": [
+            {
+              "accrual_start": "2024-11-15",
+              "accrual_end": "2025-05-15",
+              "payment_date": "2025-05-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": false,
+              "discount_factor": null,
+              "settlement_pv": 0.0
+            },
+            {
+              "accrual_start": "2025-05-15",
+              "accrual_end": "2025-11-15",
+              "payment_date": "2025-11-17",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": false,
+              "discount_factor": null,
+              "settlement_pv": 0.0
+            },
+            {
+              "accrual_start": "2025-11-15",
+              "accrual_end": "2026-05-15",
+              "payment_date": "2026-05-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": false,
+              "discount_factor": null,
+              "settlement_pv": 0.0
+            },
+            {
+              "accrual_start": "2026-05-15",
+              "accrual_end": "2026-11-15",
+              "payment_date": "2026-11-16",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": false,
+              "discount_factor": null,
+              "settlement_pv": 0.0
+            },
+            {
+              "accrual_start": "2026-11-15",
+              "accrual_end": "2027-05-15",
+              "payment_date": "2027-05-17",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.9780694745746649,
+              "settlement_pv": 19567.91584251949
+            },
+            {
+              "accrual_start": "2027-05-15",
+              "accrual_end": "2027-11-15",
+              "payment_date": "2027-11-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.954795109759989,
+              "settlement_pv": 19102.273243684962
+            },
+            {
+              "accrual_start": "2027-11-15",
+              "accrual_end": "2028-05-15",
+              "payment_date": "2028-05-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.9315353972310019,
+              "settlement_pv": 18636.92378833431
+            },
+            {
+              "accrual_start": "2028-05-15",
+              "accrual_end": "2028-11-15",
+              "payment_date": "2028-11-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.9075704920544255,
+              "settlement_pv": 18157.46577450238
+            },
+            {
+              "accrual_start": "2028-11-15",
+              "accrual_end": "2029-05-15",
+              "payment_date": "2029-05-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.8856692312051452,
+              "settlement_pv": 17719.294417268116
+            },
+            {
+              "accrual_start": "2029-05-15",
+              "accrual_end": "2029-11-15",
+              "payment_date": "2029-11-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.8637802649543601,
+              "settlement_pv": 17281.36903404176
+            },
+            {
+              "accrual_start": "2029-11-15",
+              "accrual_end": "2030-05-15",
+              "payment_date": "2030-05-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.8427339637678504,
+              "settlement_pv": 16860.30257494075
+            },
+            {
+              "accrual_start": "2030-05-15",
+              "accrual_end": "2030-11-15",
+              "payment_date": "2030-11-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.8217385728337225,
+              "settlement_pv": 16440.254660595532
+            },
+            {
+              "accrual_start": "2030-11-15",
+              "accrual_end": "2031-05-15",
+              "payment_date": "2031-05-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.801475210051909,
+              "settlement_pv": 16034.852193891005
+            },
+            {
+              "accrual_start": "2031-05-15",
+              "accrual_end": "2031-11-15",
+              "payment_date": "2031-11-17",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.7810470369753391,
+              "settlement_pv": 15626.152421563915
+            },
+            {
+              "accrual_start": "2031-11-15",
+              "accrual_end": "2032-05-15",
+              "payment_date": "2032-05-17",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.7612947509531485,
+              "settlement_pv": 15230.974900306866
+            },
+            {
+              "accrual_start": "2032-05-15",
+              "accrual_end": "2032-11-15",
+              "payment_date": "2032-11-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.7419026801564323,
+              "settlement_pv": 14843.004087162597
+            },
+            {
+              "accrual_start": "2032-11-15",
+              "accrual_end": "2033-05-15",
+              "payment_date": "2033-05-16",
+              "coupon_amount": 20000.0,
+              "principal_amount": 0.0,
+              "total_amount": 20000.0,
+              "included": true,
+              "discount_factor": 0.7228688375626496,
+              "settlement_pv": 14462.200228421507
+            },
+            {
+              "accrual_start": "2033-05-15",
+              "accrual_end": "2033-11-15",
+              "payment_date": "2033-11-15",
+              "coupon_amount": 20000.0,
+              "principal_amount": 1000000.0,
+              "total_amount": 1020000.0,
+              "included": true,
+              "discount_factor": 0.704089323075588,
+              "settlement_pv": 718410.7160721953
+            }
+          ],
+          "dv01": 576.1879910582793,
+          "key_rate_dv01": [
+            -0.7188287020544522,
+            -0.052437352074775845,
+            0.0,
+            0.0,
+            0.0,
+            0.9782121941680089,
+            3.3138350548688322,
+            7.240407783188857,
+            16.921349441516213,
+            31.010456741321832,
+            515.6550862538861,
+            1.839907947636675
+          ]
+        }
+      ]
+    }
   }
 }

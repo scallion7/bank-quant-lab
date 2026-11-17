@@ -76,5 +76,6 @@ A-031/A-032的原合成曲线及无对冲状态是第三阶段边界；本阶段
 | A-047 | 日期资金/成本 | 成本和融资均以结算全价USD计，成本=abs(weights)面值×bp，归一基数为原组合结算全价；cash=−单位工具全价@weights−cost，固定结算情景中cash不重估。gross=资产变动+工具变动@weights，net=gross−cost，仅扣一次 | semantic | default |
 | A-048 | 日期压力与界面 | 四种零息情景：平移±100bp、沿实际期限轴−50到+50bp变陡及相反变平；固定日期/权属全量重估。第五页独立选择配置曲线或本地Treasury精确日期，显示转换边界、原par/推导zero和对冲；调限额/成本仅影响日期页内存 | semantic | default |
 | A-049 | 未扩展的金融边界 | 所有工具仍为模拟合约，非CUSIP/期货；当前par曲线与报价可能修订，无历史时点保证；无实际融资/保证金/滑点/实盘收益。原保留历史研究和benchmark保持原记录，不能被本次界面重算改写 | semantic | default |
+| A-050 | 日期结果与控件接口 | positions和totals增加key_rate_dv01数组，按有效config.curve.tenors排列；可选hedging保留共享求解结果并含单位工具unit_positions；每个压力情景含各方案hedge_results的gross_pnl/net_pnl。无对冲配置不输出hedging。界面默认配置来源；切换Treasury后优先选配置交易日，若无则显式显示本地最新完整报价日，不按最近日期静默替代CLI请求 | interface | default |
 
 具体配置可改变债券面值、票息、期限、风险预算和成本；改变以上语义需先更新本表。文件布局与变量命名不作为金融假设重复记录。

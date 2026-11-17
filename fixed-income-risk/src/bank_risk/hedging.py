@@ -102,18 +102,111 @@ def optimize_hedges(
 
     exposures = key_rate_dv01(positions, curve)
     matrix = np.column_stack([key_rate_dv01([bond], curve) for bond in instruments])
+    hedge_values = np.array([price(bond, curve) for bond in instruments])
+    aggregate_risk = parallel_dv01(positions, curve)
+    aggregate_hedge_risk = np.array([parallel_dv01([bond], curve) for bond in instruments])
+    return solve_hedges(
+        asset_value=original_value,
+        asset_key_rate_dv01=exposures,
+        hedge_key_rate_dv01=matrix,
+        hedge_values=hedge_values,
+        asset_parallel_dv01=aggregate_risk,
+        hedge_parallel_dv01=aggregate_hedge_risk,
+        instrument_names=[bond.name for bond in instruments],
+        settings=parameters,
+        risk_covariance=risk_covariance,
+    )
+
+
+def _risk_scalar(value: float, label: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise ValueError(f"{label} must be a finite real number")
+    try:
+        result = float(value)
+    except (ValueError, OverflowError) as exc:
+        raise ValueError(f"{label} must be a finite real number") from exc
+    if not np.isfinite(result):
+        raise ValueError(f"{label} must be a finite real number")
+    return result
+
+
+def _risk_array(value, label: str, dimensions: int) -> np.ndarray:
+    try:
+        original = np.asarray(value)
+        if np.iscomplexobj(original):
+            raise ValueError(f"{label} must be real")
+        result = np.asarray(original, dtype=float)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{label} must contain finite real numbers") from exc
+    if result.ndim != dimensions:
+        raise ValueError(f"{label} must have {dimensions} dimensions")
+    if not np.all(np.isfinite(result)):
+        raise ValueError(f"{label} must contain finite real numbers")
+    return result
+
+
+def solve_hedges(
+    *,
+    asset_value: float,
+    asset_key_rate_dv01: np.ndarray,
+    hedge_key_rate_dv01: np.ndarray,
+    hedge_values: np.ndarray,
+    asset_parallel_dv01: float,
+    hedge_parallel_dv01: np.ndarray,
+    instrument_names: list[str] | tuple[str, ...],
+    settings: dict,
+    risk_covariance: np.ndarray | None = None,
+) -> dict:
+    """Solve from values and aligned risk arrays, without product/date assumptions.
+
+    Values are USD at a common valuation time and risks are USD/bp. Inputs are
+    k[n], H[n,m], instrument values[m] and independent parallel sensitivities.
+    Column order must match instrument_names. Product adapters must ensure that
+    each hedge column represents exactly USD 1,000,000 face and that prices,
+    risks and cashflow entitlement use the same curve and valuation convention.
+    Negative node sensitivities are valid, including settlement-denominator risk.
+
+    The parallel objective uses sums of node sensitivities, preserving the
+    original objective. Reported residual_dv01 uses the independently supplied
+    parallel sensitivities; the finite-difference measures are not equated.
+    Financing cash equals minus hedge purchase value minus the one-off cost,
+    and is fixed under an instantaneous scenario at that same valuation time.
+
+    Optional covariance follows optimize_hedges: n-by-n bp-squared changes,
+    normalized variance objective with a USD scale. No covariance is estimated
+    here. Default output contains only none, parallel and key_rate.
+    """
+    parameters = _settings(settings)
+    original_value = _risk_scalar(asset_value, "asset_value")
+    if original_value <= 0:
+        raise ValueError("asset_value must be positive")
+    aggregate_risk = _risk_scalar(asset_parallel_dv01, "asset_parallel_dv01")
+    if not isinstance(instrument_names, (list, tuple)) or not instrument_names:
+        raise ValueError("instrument_names must be a nonempty list or tuple")
+    names = tuple(instrument_names)
+    if any(not isinstance(name, str) or not name.strip() for name in names):
+        raise ValueError("instrument_names must contain nonempty strings")
+    if len(set(names)) != len(names):
+        raise ValueError("instrument_names must be unique")
+    count = len(names)
+    exposures = _risk_array(asset_key_rate_dv01, "asset_key_rate_dv01", 1)
+    if not len(exposures):
+        raise ValueError("asset_key_rate_dv01 must contain at least one node")
+    matrix = _risk_array(hedge_key_rate_dv01, "hedge_key_rate_dv01", 2)
+    if matrix.shape != (len(exposures), count):
+        raise ValueError("hedge_key_rate_dv01 shape must be (asset node count, instrument count)")
+    hedge_values = _risk_array(hedge_values, "hedge_values", 1)
+    aggregate_hedge_risk = _risk_array(hedge_parallel_dv01, "hedge_parallel_dv01", 1)
+    if hedge_values.shape != (count,) or aggregate_hedge_risk.shape != (count,):
+        raise ValueError("hedge_values and hedge_parallel_dv01 must match instrument count")
     covariance_factor = (
         _covariance_factor(risk_covariance, len(exposures))
         if risk_covariance is not None else None
     )
-    hedge_values = np.array([price(bond, curve) for bond in instruments])
-    aggregate_risk = parallel_dv01(positions, curve)
-    aggregate_hedge_risk = np.array([parallel_dv01([bond], curve) for bond in instruments])
     rank = int(np.linalg.matrix_rank(matrix))
     condition = float(np.linalg.cond(matrix)) if rank == matrix.shape[1] else None
     if condition is not None and not np.isfinite(condition):
         condition = None
-    count = len(instruments)
     cap = parameters["per_instrument_limit"]
     gross_limit = parameters["gross_limit"]
     cost_per_unit = parameters["cost_bps"] * BP * UNIT_NOTIONAL
@@ -249,7 +342,7 @@ def optimize_hedges(
         })
 
     return {
-        "instruments": [bond.name for bond in instruments],
+        "instruments": list(names),
         "unit_notional": UNIT_NOTIONAL,
         "risk_matrix_rank": rank,
         "condition_number": condition,

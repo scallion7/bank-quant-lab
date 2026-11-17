@@ -6,12 +6,15 @@ import copy
 import math
 from datetime import date
 
+import numpy as np
 import QuantLib as ql
 
 from . import __version__
 from .config import validate_dated_config
 from .core import ZeroCurve
-from .dated import DateCurve, DatedBond, parse_date, settlement_date, value_dated_bond
+from .dated import DateCurve, DatedBond, parse_date, settlement_date
+from .dated_risk import dated_risk, dirty_values
+from .hedging import solve_hedges
 
 
 def analyze_treasury_dated(config: dict, observation_date: str, data_path) -> dict:
@@ -63,27 +66,59 @@ def analyze_dated(config: dict) -> dict:
     curve_config = config["curve"]
     zero = ZeroCurve(curve_config["tenors"], curve_config["rates"])
     curve = DateCurve(parse_date(curve_config["reference_date"]), zero)
-    bonds = [DatedBond(**{**item, "dated_date": parse_date(item["dated_date"]),
-                         "maturity_date": parse_date(item["maturity_date"])})
-             for item in config["bonds"]]
-    values = [value_dated_bond(bond, curve, settlement) for bond in bonds]
+    def instruments(key):
+        return [DatedBond(**{**item, "dated_date": parse_date(item["dated_date"]),
+                             "maturity_date": parse_date(item["maturity_date"])})
+                for item in config[key]]
 
-    def shifted_values(bps):
-        shifted = DateCurve(curve.reference_date, zero.shifted(bps))
-        return [value_dated_bond(bond, shifted, settlement)["dirty_value"] for bond in bonds]
+    def positions(key, risks):
+        return [{**item, **value, "dv01": float(dv01), "key_rate_dv01": krd.tolist()}
+                for item, value, dv01, krd in zip(
+                    config[key], risks["values"], risks["parallel_dv01"],
+                    risks["key_rate_dv01"], strict=True)]
 
-    down, up = shifted_values(-1), shifted_values(1)
-    dv01s = [_total([a / 2, -b / 2]) for a, b in zip(down, up, strict=True)]
+    bonds = instruments("bonds")
+    risks = dated_risk(bonds, curve, settlement)
+    values, dv01s = risks["values"], risks["parallel_dv01"]
     totals = {key: _total(item[key] for item in values)
               for key in ("dirty_value", "clean_value", "accrued_interest", "valuation_pv")}
     totals["notional"] = _total(bond.notional for bond in bonds)
     totals["dv01"] = _total(dv01s)
+    exposure = np.array([_total(column) for column in risks["key_rate_dv01"].T])
+    totals["key_rate_dv01"] = exposure.tolist()
+    hedge_report = None
+    if "hedge_bonds" in config:
+        hedges = instruments("hedge_bonds")
+        hedge_risks = dated_risk(hedges, curve, settlement)
+        hedge_values = np.array([item["dirty_value"] for item in hedge_risks["values"]])
+        hedge_report = solve_hedges(
+            asset_value=totals["dirty_value"], asset_key_rate_dv01=exposure,
+            hedge_key_rate_dv01=hedge_risks["key_rate_dv01"].T,
+            hedge_values=hedge_values, asset_parallel_dv01=totals["dv01"],
+            hedge_parallel_dv01=hedge_risks["parallel_dv01"],
+            instrument_names=[bond.name for bond in hedges], settings=config["hedging"],
+        )
+        hedge_report["unit_positions"] = positions("hedge_bonds", hedge_risks)
+    tenors = np.asarray(zero.tenors)
+    steepener = -50 + 100 * (tenors - tenors[0]) / (tenors[-1] - tenors[0])
     stress = []
-    for bps, name in ((100, "parallel_up_100bp"), (-100, "parallel_down_100bp")):
-        dirty = _total(shifted_values(bps))
-        stress.append({"name": name, "shock_bps": bps, "dirty_value": dirty,
-                       "settlement_pnl": _total([dirty, -totals["dirty_value"]])})
-    return _json_dates({
+    for bps, name in ((100, "parallel_up_100bp"), (-100, "parallel_down_100bp"),
+                      (steepener, "steepener_100bp"), (-steepener, "flattener_100bp")):
+        shifted = DateCurve(curve.reference_date, zero.shifted(bps))
+        dirty = _total(dirty_values(bonds, shifted, settlement))
+        pnl = _total([dirty, -totals["dirty_value"]])
+        scenario = {"name": name, "shock_bps": bps.tolist() if isinstance(bps, np.ndarray) else bps,
+                    "dirty_value": dirty, "settlement_pnl": pnl}
+        if hedge_report is not None:
+            hedge_delta = dirty_values(hedges, shifted, settlement) - hedge_values
+            scenario["hedge_results"] = {}
+            for method, result in hedge_report["methods"].items():
+                gross = _total([pnl, float(hedge_delta @ result["weights"])])
+                scenario["hedge_results"][method] = {
+                    "gross_pnl": gross, "net_pnl": _total([gross, -result["cost"]]),
+                }
+        stress.append(scenario)
+    report = {
         "status": "calculated", "engine_version": __version__,
         "portfolio_name": config["portfolio_name"], "currency": "USD", "simulated": True,
         "config": config, "trade_date": trade, "settlement_date": settlement,
@@ -101,11 +136,12 @@ def analyze_dated(config: dict) -> dict:
             "pricing": "settlement dirty = sum(entitled CF * D(payment)) / D(settlement)",
             "quoted_price_unit": "per 100 face", "value_unit": "USD",
             "dv01": "central +/-1bp continuous-zero parallel shift, settlement dirty USD/bp",
+            "key_rate_dv01": "central +/-1bp per continuous-zero node, including settlement denominator; not CMT quote risk",
+            "hedging": "same settlement dirty USD; signed million-face weights; cost deducted once; fixed cash",
             "rounding": "full precision; display formatting only; no auction settlement rounding",
         },
         "settlement_discount_factor": values[0]["settlement_discount_factor"],
-        "positions": [{**item, **value, "dv01": dv01}
-                      for item, value, dv01 in zip(config["bonds"], values, dv01s, strict=True)],
+        "positions": positions("bonds", risks),
         "totals": totals, "scenarios": stress,
         "limitations": [
             "真实日期驱动的模拟USD常规半年现金流，不是已识别实券或可成交报价",
@@ -113,6 +149,10 @@ def analyze_dated(config: dict) -> dict:
             "T+n为显式模型约定；FederalReserve营业日不代表所有证券市场开盘日",
             "结算当天现金流排除，未实施除息窗口、短/长首尾期及发行结算舍入",
             "曲线参考日必须等于交易日；缺失短端/长端直接报错，GSW不自动补短端",
-            "结算PV风险只衡量固定日期下的瞬时曲线冲击，未接入原年度对冲/历史研究",
+            "结算全价风险只衡量固定日期下的瞬时零息曲线冲击，不是CMT报价敏感度或持有期收益",
+            "日期对冲独立于原年度/历史研究；模拟工具不包含实际融资、保证金、滑点或成交条件",
         ],
-    })
+    }
+    if hedge_report is not None:
+        report["hedging"] = hedge_report
+    return _json_dates(report)

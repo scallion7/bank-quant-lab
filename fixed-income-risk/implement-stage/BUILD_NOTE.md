@@ -76,7 +76,7 @@ ASK=never、effort=balanced、assurance=draft；Base b8b3272。沿用单份规�
 |---|---|---|---|
 | M0 | 市场来源路由到既有日期章节 | `uv run --locked bank-risk dated --source treasury --date 2026-11-13` | 通过 |
 | M1 | 官方par读取、模型零息构建及重定价 | `uv run --locked pytest tests/test_treasury.py` | 通过 |
-| M2 | 共享求解器与日期对冲 | `uv run --locked pytest` | 待执行 |
+| M2 | 共享求解器与日期对冲 | `uv run --locked pytest` | 通过 |
 | M3 | 第五页来源切换/曲线/对冲展示 | `uv run --locked pytest tests/test_app.py` | 待执行 |
 | M4 | 原始数据实测、独立复核与说明 | `uv run --locked ruff check src tests app.py` | 待执行 |
 
@@ -85,6 +85,8 @@ ASK=never、effort=balanced、assurance=draft；Base b8b3272。沿用单份规�
 
 - M0：来源路由占位已跑通并提交e6dacce；M1已替换为真实计算，无占位数字。
 - M1：291项累计测试与Ruff通过；2026年度官方XML下载成功，有效219日、最新2026-11-16。精确选择2026-11-13跑通日期估值；来源和标定误差见唯一analysis.json的dated_bonds.provenance。原年度/历史/性能章节与b8b3272逐字段相同，没有重跑历史研究。
+
+- M2：336项累计测试及Ruff通过。年度默认+协方差完整输出与提取前SHA一致（9ebd0ec8df91b7b7125b51d6b09f97591b112cd4681aa0fbe0e9a12390c6a47e）；未重跑真实历史实验。日期风险通过结算分母解析对照、负短端KRD、同合约精确对冲、约束及成本/现金恒等式检验；旧无对冲配置仍可用。官方精确日期CLI已更新同一dated_bonds章节。
 
 ## 后续待研究（第四阶段之后）
 

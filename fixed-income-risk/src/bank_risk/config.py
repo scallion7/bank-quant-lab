@@ -69,8 +69,9 @@ def validate_dated_config(config: dict) -> dict:
     """Independent schema for explicit-date bonds; never reinterpret annual inputs."""
     from .dated import DatedBond, parse_date, settlement_date
 
-    _keys(config, {"portfolio_name", "currency", "trade_date", "settlement_days", "curve", "bonds"},
-          "dated config")
+    required = {"portfolio_name", "currency", "trade_date", "settlement_days", "curve", "bonds"}
+    has_hedges = isinstance(config, dict) and bool({"hedge_bonds", "hedging"} & config.keys())
+    _keys(config, required | ({"hedge_bonds", "hedging"} if has_hedges else set()), "dated config")
     if not isinstance(config["portfolio_name"], str) or not config["portfolio_name"].strip():
         raise ValueError("portfolio_name must be a nonempty string")
     if config["currency"] != "USD":
@@ -91,19 +92,27 @@ def validate_dated_config(config: dict) -> dict:
         for value in curve[key]:
             _number(value, f"curve.{key}", minimum)
     ZeroCurve(curve["tenors"], curve["rates"])
-    if not isinstance(config["bonds"], list) or not config["bonds"]:
-        raise ValueError("dated bonds must be a nonempty list")
     names = set()
-    for item in config["bonds"]:
-        _keys(item, {"name", "dated_date", "maturity_date", "coupon_rate", "notional", "end_of_month"},
-              "dated bond")
-        bond = DatedBond(**{**item, "dated_date": parse_date(item["dated_date"]),
-                             "maturity_date": parse_date(item["maturity_date"])})
-        if not bond.dated_date <= trade <= settlement < bond.maturity_date:
-            raise ValueError(f"{bond.name}: require dated_date <= trade <= settlement < maturity_date")
-        if bond.name in names:
-            raise ValueError(f"Duplicate instrument name: {bond.name}")
-        names.add(bond.name)
+    for key in (("bonds", "hedge_bonds") if has_hedges else ("bonds",)):
+        if not isinstance(config[key], list) or not config[key]:
+            raise ValueError(f"dated {key} must be a nonempty list")
+        for item in config[key]:
+            _keys(item, {"name", "dated_date", "maturity_date", "coupon_rate", "notional", "end_of_month"},
+                  "dated bond")
+            bond = DatedBond(**{**item, "dated_date": parse_date(item["dated_date"]),
+                                 "maturity_date": parse_date(item["maturity_date"])})
+            if not bond.dated_date <= trade <= settlement < bond.maturity_date:
+                raise ValueError(f"{bond.name}: require dated_date <= trade <= settlement < maturity_date")
+            if bond.name in names:
+                raise ValueError(f"Duplicate instrument name: {bond.name}")
+            names.add(bond.name)
+            if key == "hedge_bonds" and bond.notional != 1_000_000:
+                raise ValueError("Hedge unit instruments must have USD 1,000,000 face")
+    if has_hedges:
+        _keys(config["hedging"], {"gross_limit", "per_instrument_limit", "cost_bps", "ridge"},
+              "hedging")
+        for key, value in config["hedging"].items():
+            _number(value, f"hedging.{key}")
     return config
 
 

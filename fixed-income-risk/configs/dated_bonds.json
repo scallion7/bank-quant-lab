@@ -7,8 +7,30 @@
     "reference_date": "2026-11-13",
     "source": "synthetic",
     "description": "人工构造的含短端连续复利零息曲线；不是市场报价或GSW外推",
-    "tenors": [0.0027397260273972603, 0.08333333333333333, 0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0],
-    "rates": [0.041, 0.041, 0.0408, 0.0405, 0.0403, 0.0402, 0.0404, 0.0408, 0.0415, 0.042]
+    "tenors": [
+      0.0027397260273972603,
+      0.08333333333333333,
+      0.25,
+      0.5,
+      1.0,
+      2.0,
+      3.0,
+      5.0,
+      7.0,
+      10.0
+    ],
+    "rates": [
+      0.041,
+      0.041,
+      0.0408,
+      0.0405,
+      0.0403,
+      0.0402,
+      0.0404,
+      0.0408,
+      0.0415,
+      0.042
+    ]
   },
   "bonds": [
     {
@@ -35,5 +57,37 @@
       "notional": 1000000.0,
       "end_of_month": true
     }
-  ]
+  ],
+  "hedge_bonds": [
+    {
+      "name": "Hedge-Nov-2028",
+      "dated_date": "2024-11-15",
+      "maturity_date": "2028-11-15",
+      "coupon_rate": 0.04,
+      "notional": 1000000.0,
+      "end_of_month": false
+    },
+    {
+      "name": "Hedge-Nov-2031",
+      "dated_date": "2024-11-15",
+      "maturity_date": "2031-11-15",
+      "coupon_rate": 0.04,
+      "notional": 1000000.0,
+      "end_of_month": false
+    },
+    {
+      "name": "Hedge-Nov-2033",
+      "dated_date": "2024-11-15",
+      "maturity_date": "2033-11-15",
+      "coupon_rate": 0.04,
+      "notional": 1000000.0,
+      "end_of_month": false
+    }
+  ],
+  "hedging": {
+    "gross_limit": 3.0,
+    "per_instrument_limit": 1.5,
+    "cost_bps": 2.0,
+    "ridge": 0.0001
+  }
 }

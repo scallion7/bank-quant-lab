@@ -1,13 +1,17 @@
 """Economic invariants, feasible limits, and solver failure semantics."""
 
+import hashlib
+import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 import pytest
 
+from bank_risk.config import load_config
 from bank_risk.core import Bond, ZeroCurve, key_rate_dv01, parallel_dv01, portfolio_value, price
-from bank_risk.hedging import optimize_hedges
+from bank_risk.hedging import optimize_hedges, solve_hedges
 
 
 @pytest.fixture
@@ -286,3 +290,79 @@ def test_covariance_cost_penalty_changes_optimum(curve, settings):
     costly = optimize_hedges(assets, hedges, curve, settings, np.eye(10))["methods"]["covariance"]
     assert abs(costly["weights"][0]) < abs(free["weights"][0])
     assert costly["cost"] > free["cost"]
+
+
+def test_shared_solver_preserves_captured_annual_outputs_byte_for_byte():
+    """Pinned environment regression for extracting a solver used by frozen research."""
+    config = load_config(Path(__file__).resolve().parents[1] / "configs/demo.json")
+    curve = ZeroCurve(**config["synthetic_curve"])
+    assets = [Bond(**item) for item in config["bonds"]]
+    hedges = [Bond(**item) for item in config["hedge_bonds"]]
+    results = [optimize_hedges(assets, hedges, curve, config["hedging"], covariance)
+               for covariance in (None, np.eye(10) + np.ones((10, 10)))]
+    digest = hashlib.sha256(json.dumps(results, sort_keys=True).encode()).hexdigest()
+    assert digest == "9ebd0ec8df91b7b7125b51d6b09f97591b112cd4681aa0fbe0e9a12390c6a47e"
+
+
+@pytest.fixture
+def risk_inputs(settings):
+    return {
+        "asset_value": 1_960_000.0,
+        "asset_key_rate_dv01": np.array([-2.0, 20.0]),
+        "hedge_key_rate_dv01": np.array([[-1.0], [10.0]]),
+        "hedge_values": np.array([980_000.0]),
+        "asset_parallel_dv01": 18.0000003,
+        "hedge_parallel_dv01": np.array([9.0000002]),
+        "instrument_names": ["unit-hedge"],
+        "settings": settings,
+    }
+
+
+def test_shared_solver_accepts_negative_node_risk_and_preserves_parallel_measure(risk_inputs):
+    results = solve_hedges(**risk_inputs)
+    assert set(results["methods"]) == {"none", "parallel", "key_rate"}
+    for method in ("parallel", "key_rate"):
+        result = results["methods"][method]
+        weights = np.asarray(result["weights"])
+        assert weights == pytest.approx([-2.0], abs=1e-9)
+        assert result["objective"] < 1e-16
+        np.testing.assert_allclose(result["residual_key_rate_dv01"], 0, atol=1e-8)
+        expected_parallel = (risk_inputs["asset_parallel_dv01"]
+                             + risk_inputs["hedge_parallel_dv01"] @ weights)
+        assert result["residual_dv01"] == expected_parallel
+        assert abs(result["residual_dv01"] - sum(result["residual_key_rate_dv01"])) > 5e-8
+        assert result["cash_position"] == pytest.approx(1_960_000.0, abs=1e-4)
+
+
+@pytest.mark.parametrize("field,value,error", [
+    ("asset_value", 0, "asset_value"),
+    ("asset_value", -1, "asset_value"),
+    ("asset_value", np.nan, "asset_value"),
+    ("asset_value", True, "asset_value"),
+    ("asset_parallel_dv01", np.inf, "asset_parallel_dv01"),
+    ("asset_key_rate_dv01", [], "at least one node"),
+    ("asset_key_rate_dv01", [[1, 2]], "dimensions"),
+    ("asset_key_rate_dv01", [np.nan, 2], "finite"),
+    ("asset_key_rate_dv01", [1j, 2], "real"),
+    ("hedge_key_rate_dv01", [1, 2], "dimensions"),
+    ("hedge_key_rate_dv01", [[1, 2], [3, 4]], "shape"),
+    ("hedge_key_rate_dv01", [[1], [np.inf]], "finite"),
+    ("hedge_values", [1, 2], "instrument count"),
+    ("hedge_values", [np.nan], "finite"),
+    ("hedge_parallel_dv01", [], "instrument count"),
+    ("hedge_parallel_dv01", [[1]], "dimensions"),
+    ("hedge_parallel_dv01", [np.inf], "finite"),
+    ("instrument_names", [], "nonempty"),
+    ("instrument_names", "unit-hedge", "list or tuple"),
+    ("instrument_names", [" "], "nonempty strings"),
+    ("instrument_names", [1], "nonempty strings"),
+    ("instrument_names", ["same", "same"], "unique"),
+])
+def test_shared_solver_validates_numerical_alignment_before_optimization(
+    risk_inputs, field, value, error
+):
+    risk_inputs[field] = value
+    with patch("bank_risk.hedging.minimize") as optimizer:
+        with pytest.raises(ValueError, match=error):
+            solve_hedges(**risk_inputs)
+    optimizer.assert_not_called()
