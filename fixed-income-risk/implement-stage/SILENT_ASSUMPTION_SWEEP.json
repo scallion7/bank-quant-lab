@@ -33,5 +33,21 @@
     ],
     "semantic_undeclared": 0,
     "remaining_reported_bugs": 0
+  },
+  "market_curve_review": {
+    "base_commit": "b8b327289ee0e9cc76a9a2e41fd5c7e732b07244",
+    "reviewed_head": "415cd31",
+    "reviewer_model": "gpt-6-astra",
+    "review_independence": "same-family",
+    "acceptance_status": "provisional",
+    "state": "completed",
+    "rounds": [
+      {
+        "round": 1,
+        "raw_response": "{\n  \"undeclared\": [],\n  \"stale_rows\": [],\n  \"semantic_undeclared\": 0,\n  \"bugs\": [],\n  \"verdict\": \"clean\",\n  \"examined\": [\n    \"Fourth-stage scope in implement-stage/SPEC.md, ASSUMPTIONS.md and BUILD_NOTE.md; earlier stages treated as historical context.\",\n    \"Raw diff b8b327289ee0e9cc76a9a2e41fd5c7e732b07244..415cd31, including code, configuration, tests, documentation and canonical report.\",\n    \"Treasury field selection, exact-date loading, missing-data rejection, short-end mapping, bootstrap, interpolation, repricing thresholds and forward diagnostics agree with A-038–A-043.\",\n    \"Dated settlement KRD, independent parallel DV01, shared optimization, notional limits, financing cash and single cost deduction agree with A-044–A-048.\",\n    \"CLI/UI source routing, explicit date defaults, optional hedging fields and report structure agree with A-043 and A-050.\",\n    \"reports/analysis.json: all 13 top-level fields outside dated_bonds equal the stage-base report.\",\n    \"147 focused offline tests passed using uv run --locked: test_treasury.py, test_dated_risk.py, test_dated_pipeline.py and test_hedging.py.\",\n    \"No downloads or real historical study/benchmark runs; Git working tree remained clean at 415cd31.\",\n    \"Same-family, provisional assumption review only; no overall correctness or production certification.\"\n  ]\n}"
+      }
+    ],
+    "semantic_undeclared": 0,
+    "remaining_reported_bugs": 0
   }
 }

@@ -76,7 +76,7 @@ ASK=never、effort=balanced、assurance=draft；Base b8b3272。沿用单份规�
 | M1 | 官方par读取、模型零息构建及重定价 | `uv run --locked pytest tests/test_treasury.py` | 通过 |
 | M2 | 共享求解器与日期对冲 | `uv run --locked pytest` | 通过 |
 | M3 | 第五页来源切换/曲线/对冲展示 | `uv run --locked pytest tests/test_app.py` | 通过 |
-| M4 | 原始数据实测、独立复核与说明 | `uv run --locked ruff check src tests app.py` | 待执行 |
+| M4 | 原始数据实测、独立复核与说明 | `uv run --locked ruff check src tests app.py` | 通过 |
 
 - 来源调查：官方par及bill年度XML均可HTTP200获取，2026-11-13存在。bill有CUSIP/到期，但缺真实报价结算日，最近拍卖券可能尚未发行；本轮选择单一par来源及显式理论工具转换，不进行含未确认结算语义的bill/GSW拼接。只读探测未写原始文件。
 - 复用调查：ZeroCurve、DateCurve、原子下载/报告模式、现有SLSQP及第五页可复用；不引入新依赖/框架。金融约定A-038–049先于依赖实现记录。
@@ -89,6 +89,9 @@ ASK=never、effort=balanced、assurance=draft；Base b8b3272。沿用单份规�
 - 独立只读复算：不用dated_pipeline或优化器，逐债重算3资产/3工具的dirty、平移DV01及12节点KRD，与报告最大差0；现金流解析平移/节点风险最大差分别1.07e−10/1.32e−10 USD/bp。成本差0、现金差1.16e−10 USD，四压力毛净损益差3.64e−12 USD，最终财富净损益独立恒等式差1.32e−10 USD。除dated_bonds外13个顶层字段与b8b3272完全相同，GSW原始SHA不变，Treasury原始SHA与报告一致。
 
 - M3：24项界面交互测试通过，含8项新增离线XML/日期/曲线解释/预算成本隔离验证。真实本地Treasury数据由AppTest加载，5页/8图/18表，精确日期2026-11-13，结算全价与CLI相同；报告和配置前后字节不变。Streamlit在127.0.0.1:46133的health及首页HTTP200，验证后已停止自启子进程，没有后台常驻或部署。
+
+- M4：344项完整测试、Ruff及差异检查通过。独立fresh GPT-6-Astra xhigh按阶段Base diff审阅，未报告未声明语义、过时账本或具体计算缺陷（semantic_undeclared=0、bugs=0），并执行147项相关离线检查。原始回复仅追加到现有SILENT_ASSUMPTION_SWEEP.json的market_curve_review；same-family/provisional，不作整体正确性或生产认证。
+- M0–M4的MUST验收全部完成，没有存活占位。README引用现有结果与约定，规范输出仍为单一analysis.json及各来源唯一原始文件；本轮未重跑历史研究/benchmark、未新增备份或报告副本、未部署或上传。最终审阅后只更新说明与审阅记录，计算和界面实现未再变化。
 
 ## 后续待研究（第四阶段之后）
 
