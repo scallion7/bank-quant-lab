@@ -110,13 +110,16 @@ Base d988f3d；ASK=never、effort=balanced、assurance=draft；5个MUST阶段、
 
 | 阶段 | 功能 | 验收命令 | 状态 |
 |---|---|---|---|
-| V0 | 报价风险入口到规范章节 | `uv run --locked bank-risk dated --source treasury --date 2026-11-13 --quote-risk` | 待执行 |
-| V1 | 报价差分、曲线传导与短端压力基础 | `uv run --locked pytest tests/test_quote_risk.py tests/test_treasury.py` | 待执行 |
+| V0 | 报价风险入口到规范章节 | `uv run --locked bank-risk dated --source treasury --date 2026-11-13 --quote-risk` | 通过 |
+| V1 | 报价差分、曲线传导与短端压力基础 | `uv run --locked pytest tests/test_quote_risk.py tests/test_treasury.py` | 通过 |
 | V2 | 报价对冲、报告及界面整合 | `uv run --locked pytest` | 待执行 |
 | V3 | 离线demo、版本与交付检查 | `uv run --locked bank-risk demo` | 待执行 |
 | V4 | 干净环境、实际数据、独立审阅与首版 | `uv run --locked ruff check src tests app.py` | 待执行 |
 
 ### 执行记录
+
+- V0：报价入口占位跑通，提交2bc1522，无占位数字；随后V1已替换真实计算。
+- V1：报价库、组合对冲、短端压力及CLI相关114项检查、累计381项测试通过，Ruff通过。2026-11-13真实输入内存及规范CLI均跑通；报价平移DV01约904.22 USD/bp，链式最大差1bp下6.42e−5、0.1bp下6.42e−7 USD/bp；±25bp锚点下资产价值差约−66.211/+66.212 USD。实际完整值保存在原dated_bonds.quote_analysis；13个其他顶层字段逐字段不变。
 
 ### 首版后的独立开发
 

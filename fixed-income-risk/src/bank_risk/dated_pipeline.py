@@ -17,7 +17,9 @@ from .dated_risk import dated_risk, dirty_values
 from .hedging import solve_hedges
 
 
-def analyze_treasury_dated(config: dict, observation_date: str, data_path) -> dict:
+def analyze_treasury_dated(
+    config: dict, observation_date: str, data_path, *, include_quote_risk: bool = False,
+) -> dict:
     """Use one exact official par observation and disclose the model zero construction."""
     from .treasury import load_treasury_curve
 
@@ -35,6 +37,12 @@ def analyze_treasury_dated(config: dict, observation_date: str, data_path) -> di
         "官方输入为par CMT，零息率由项目模型标定；短端转换/1月以内常数零息假设不是观测报价",
         "标定误差只证明理论工具重定价一致，不表示还原官方曲线或具备可交易无套利性质",
     ])
+    if include_quote_risk:
+        from .quote_analysis import analyze_quotes
+
+        rates = {item["source_column"]: item["par_rate_percent"] / 100
+                 for item in provenance["raw_quotes"]}
+        result["quote_analysis"] = analyze_quotes(effective, rates)
     return result
 
 

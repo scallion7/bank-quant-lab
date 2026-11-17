@@ -59,10 +59,8 @@ def main() -> None:
             if args.source == "treasury":
                 if args.date is None:
                     raise ValueError("--source treasury requires an exact --date")
-                section = analyze_treasury_dated(config, args.date, args.treasury_path)
-                if args.quote_risk:
-                    # PLACEHOLDER: V1/V2 replace this status with calibrated quote analysis.
-                    section["quote_analysis"] = {"status": "spine_only", "description": "报价分析入口已连接，尚未计算"}
+                section = analyze_treasury_dated(
+                    config, args.date, args.treasury_path, include_quote_risk=args.quote_risk)
             else:
                 if args.date is not None:
                     raise ValueError("--date is only valid with --source treasury")

@@ -117,6 +117,40 @@ def test_short_end_is_an_explicit_constant_zero_assumption_and_not_observed():
             curve.discount(time)
 
 
+def test_anchor_spread_changes_only_unobserved_node_and_preserves_quote_repricing():
+    quotes = {column: 0.035 + index * 0.001 for index, (column, _) in enumerate(PAR_NODES)}
+    base, base_diagnostics = build_par_curve(quotes)
+    explicit, explicit_diagnostics = build_par_curve(quotes, anchor_spread_bps=0.0)
+    assert explicit == base
+    assert explicit_diagnostics == base_diagnostics
+    for spread in (-25, 25):
+        curve, diagnostics = build_par_curve(quotes, anchor_spread_bps=spread)
+        assert curve.rates[0] == pytest.approx(base.rates[0] + spread * 1e-4, abs=1e-16)
+        assert curve.rates[1:] == base.rates[1:]
+        assert diagnostics["nodes"] == base_diagnostics["nodes"]
+        assert diagnostics["short_end_anchor"]["zero_rate_decimal"] == curve.rates[0]
+        assert diagnostics["short_end_anchor"]["spread_bps"] == spread
+        assert diagnostics["short_end_anchor"]["observed_quote"] is False
+        t = 5 / 365
+        weight = (1 / 12 - t) / (1 / 12 - 1 / 365)
+        assert curve.discount(t) == pytest.approx(
+            base.discount(t) * math.exp(-weight * spread * 1e-4 * t), rel=1e-13)
+
+
+def test_negative_anchor_zero_is_allowed_without_negative_par_input():
+    curve, diagnostics = build_par_curve(dict.fromkeys(COLUMNS, 0), anchor_spread_bps=-25)
+    assert curve.rates[0] == -0.0025
+    assert curve.discount(1 / 365) > 1
+    assert diagnostics["max_quote_error_bps"] <= 1e-6
+    assert diagnostics["max_model_price_error"] <= 1e-10
+
+
+@pytest.mark.parametrize("spread", [True, "25", None, complex(1, 0), float("inf"), float("nan")])
+def test_invalid_anchor_spread_rejected(spread):
+    with pytest.raises(ValueError, match="anchor_spread_bps"):
+        build_par_curve(dict.fromkeys(COLUMNS, 0.04), anchor_spread_bps=spread)
+
+
 def test_negative_interval_forwards_are_reported_without_modifying_nodes():
     zeros = [0.06, 0.045, 0.03, 0.02, 0.01, 0.012, 0.015, 0.02, 0.03, 0.032, 0.035]
     curve, diagnostics = build_par_curve(quotes_from_known_zeros(zeros))

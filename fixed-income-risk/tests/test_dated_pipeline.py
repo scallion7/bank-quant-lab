@@ -151,6 +151,23 @@ def test_market_cli_exact_date_and_source_survive_to_canonical_report(config, tm
         result = subprocess.run(command + suffix, capture_output=True, text=True)
         assert result.returncode == 2 and "Traceback" not in result.stderr
         assert output.read_bytes() == before
+    result = subprocess.run(command + ["--date", "2026-11-12", "--quote-risk"],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    combined = json.loads(output.read_text())["dated_bonds"]
+    assert combined["quote_analysis"]["status"] == "calculated"
+    assert combined["quote_analysis"]["diagnostics_passed"]
+    assert {k: v for k, v in combined.items() if k != "quote_analysis"} == report
+
+
+def test_quote_option_requires_market_source_and_preserves_output(tmp_path):
+    output = tmp_path / "analysis.json"
+    output.write_text('{"existing":true}')
+    command = [sys.executable, "-m", "bank_risk.cli", "dated", "--config",
+               str(ROOT / "configs/dated_bonds.json"), "--quote-risk", "--output", str(output)]
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 2 and "requires --source treasury" in result.stderr
+    assert output.read_text() == '{"existing":true}'
 
 
 def test_old_config_without_hedges_still_prices_the_same_assets(config):

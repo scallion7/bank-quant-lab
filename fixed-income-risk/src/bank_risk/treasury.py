@@ -16,13 +16,13 @@ import tempfile
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping
-from numbers import Integral
+from numbers import Integral, Real
 from pathlib import Path
 
 import numpy as np
 from scipy.optimize import brentq
 
-from bank_risk.core import ZeroCurve
+from bank_risk.core import BP, ZeroCurve
 from bank_risk.data import _observation_date
 
 TREASURY_URL = (
@@ -151,13 +151,25 @@ def _par_value(curve: ZeroCurve, tenor: float, coupon: float) -> float:
     return value
 
 
-def build_par_curve(par_rates: Mapping[str, float]) -> tuple[ZeroCurve, dict]:
+def build_par_curve(
+    par_rates: Mapping[str, float], *, anchor_spread_bps: float = 0.0,
+) -> tuple[ZeroCurve, dict]:
     """Bootstrap exactly the eleven PAR_NODES, supplied as decimal par yields.
 
     Mapping keys are source field names, such as BC_1MONTH and BC_10YEAR. Missing
     or additional keys are rejected so percent/decimal conversions and source
     selection remain explicit. The 1-day zero node is derived, not an input.
+    An optional continuous-zero spread changes only this unobserved anchor;
+    observed quote nodes and their theoretical repricing remain unchanged.
     """
+    if isinstance(anchor_spread_bps, bool) or not isinstance(anchor_spread_bps, Real):
+        raise ValueError("anchor_spread_bps must be a finite real number")
+    try:
+        spread = float(anchor_spread_bps)
+    except (ValueError, OverflowError) as exc:
+        raise ValueError("anchor_spread_bps must be a finite real number") from exc
+    if not math.isfinite(spread):
+        raise ValueError("anchor_spread_bps must be a finite real number")
     if not isinstance(par_rates, Mapping):
         raise ValueError("par_rates must map the eleven Treasury column names to decimal rates")
     columns = {column for column, _ in PAR_NODES}
@@ -173,7 +185,7 @@ def build_par_curve(par_rates: Mapping[str, float]) -> tuple[ZeroCurve, dict]:
             raise ValueError(f"{column} par rate must be finite and non-negative")
         rates[column] = value
 
-    first_zero = 2 * math.log1p(rates[PAR_NODES[0][0]] / 2)
+    first_zero = 2 * math.log1p(rates[PAR_NODES[0][0]] / 2) + spread * BP
     tenors, zeros = [1 / 365], [first_zero]
     for column, tenor in PAR_NODES:
         coupon = rates[column]
@@ -246,6 +258,8 @@ def build_par_curve(par_rates: Mapping[str, float]) -> tuple[ZeroCurve, dict]:
             "negative_count": sum(forward < 0 for forward in forwards),
         },
     }
+    if spread != 0.0:
+        diagnostics["short_end_anchor"]["spread_bps"] = spread
     return curve, diagnostics
 
 

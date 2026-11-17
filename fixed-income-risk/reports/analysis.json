@@ -12149,8 +12149,1174 @@
       ]
     },
     "quote_analysis": {
-      "status": "spine_only",
-      "description": "报价分析入口已连接，尚未计算"
+      "status": "calculated",
+      "risk_basis": "par_quote_rebootstrap",
+      "bump_bps": 1.0,
+      "quote_columns": [
+        "BC_1MONTH",
+        "BC_2MONTH",
+        "BC_3MONTH",
+        "BC_4MONTH",
+        "BC_6MONTH",
+        "BC_1YEAR",
+        "BC_2YEAR",
+        "BC_3YEAR",
+        "BC_5YEAR",
+        "BC_7YEAR",
+        "BC_10YEAR"
+      ],
+      "quote_tenors": [
+        0.08333333333333333,
+        0.16666666666666666,
+        0.25,
+        0.3333333333333333,
+        0.5,
+        1.0,
+        2.0,
+        3.0,
+        5.0,
+        7.0,
+        10.0
+      ],
+      "zero_tenors": [
+        0.0027397260273972603,
+        0.08333333333333333,
+        0.16666666666666666,
+        0.25,
+        0.3333333333333333,
+        0.5,
+        1.0,
+        2.0,
+        3.0,
+        5.0,
+        7.0,
+        10.0
+      ],
+      "zero_jacobian": [
+        [
+          0.9799118087214578,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.9799118087214578,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.9791442287270663,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.9788566961614272,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.9787608894962565,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.97837785030596,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          -0.011386737276478098,
+          0.9892148028134081,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          -0.005976155575682096,
+          -0.021264609806406765,
+          1.0049618879408306,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          -0.004016568796207098,
+          -0.014291925156291463,
+          -0.03336905343487295,
+          1.029114633943652,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          -0.002435554504950921,
+          -0.00866629316396278,
+          -0.020234222926872325,
+          -0.05245570643675618,
+          1.0613976602820776,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          -0.0017693061347967554,
+          -0.006295620002955138,
+          -0.014699131012027578,
+          -0.038106395488374245,
+          -0.07966616039554314,
+          1.1193387052674253,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          -0.0012721967550949342,
+          -0.004526784360761593,
+          -0.010569220560904813,
+          -0.02739991217002441,
+          -0.057282925082051406,
+          -0.11164940851331878,
+          1.1945882205385143
+        ]
+      ],
+      "positions": [
+        {
+          "name": "Semiannual-Nov-2029",
+          "dirty_value": 974533.693802439,
+          "quote_dv01": [
+            -0.7848962256102823,
+            0.0,
+            0.0,
+            0.0,
+            -0.1962346343207173,
+            -0.6913452874869108,
+            -1.6321095988969319,
+            274.0027886746684,
+            1.156469854642637,
+            0.0,
+            0.0
+          ],
+          "quote_parallel_dv01": 271.85467784502544,
+          "chain_quote_dv01": [
+            -0.7848962256607818,
+            0.0,
+            0.0,
+            0.0,
+            -0.19623463586178594,
+            -0.6913452921748872,
+            -1.63210959696632,
+            274.0027914710863,
+            1.156469854876377,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "EOM-Aug-2030",
+          "dirty_value": 1490554.5864791952,
+          "quote_dv01": [
+            -1.2005030470900238,
+            0.0,
+            0.4338239626958966,
+            0.5316468405071646,
+            -0.8148033872712404,
+            -0.8407775297528133,
+            -1.921659495914355,
+            304.2587646918837,
+            209.49937961995602,
+            0.0,
+            0.0
+          ],
+          "quote_parallel_dv01": 509.94588347827084,
+          "chain_quote_dv01": [
+            -1.2005030472615554,
+            0.0,
+            0.43382396254182504,
+            0.5316468403131417,
+            -0.8148033883357694,
+            -0.8407775349109042,
+            -1.9216594873571224,
+            304.25876819244957,
+            209.49938388898926,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Leap-Feb-2028",
+          "dirty_value": 992274.9618023898,
+          "quote_dv01": [
+            -0.7991851664846763,
+            0.0,
+            0.2249457584694028,
+            0.27566873212344944,
+            -0.6899772097240202,
+            86.48964374139905,
+            36.919887801632285,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quote_parallel_dv01": 122.42098419205286,
+          "chain_quote_dv01": [
+            -0.7991851664949,
+            0.0,
+            0.22494575835502034,
+            0.27566873201422165,
+            -0.6899772102089398,
+            86.48964363455585,
+            36.91988783939501,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "unit_hedge_positions": [
+        {
+          "name": "Hedge-Nov-2028",
+          "dirty_value": 983337.8673741602,
+          "quote_dv01": [
+            -0.7919871683698148,
+            0.0,
+            0.0,
+            0.0,
+            -0.19755466229980811,
+            -0.6960422669653781,
+            186.73364103521453,
+            1.572999789728783,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "quote_parallel_dv01": 186.62105828389758,
+          "chain_quote_dv01": [
+            -0.7919871683859571,
+            0.0,
+            0.0,
+            0.0,
+            -0.1975546638211434,
+            -0.6960422716364231,
+            186.73364102320332,
+            1.572999790025444,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "Hedge-Nov-2031",
+          "dirty_value": 956734.4250295379,
+          "quote_dv01": [
+            -0.7705605706432834,
+            0.0,
+            0.0,
+            0.0,
+            -0.18822995811933652,
+            -0.6628627102472819,
+            -1.565607945958618,
+            -4.044252115476411,
+            431.8618995153229,
+            3.0632971206796356,
+            0.0
+          ],
+          "quote_parallel_dv01": 427.6937026734813,
+          "chain_quote_dv01": [
+            -0.7705605706000919,
+            0.0,
+            0.0,
+            0.0,
+            -0.18822995972847953,
+            -0.6628627148662798,
+            -1.5656079440828252,
+            -4.044251961382719,
+            431.8619141833209,
+            3.0632971239068025,
+            0.0
+          ]
+        },
+        {
+          "name": "Hedge-Nov-2033",
+          "dirty_value": 938373.6992394285,
+          "quote_dv01": [
+            -0.7557727140956558,
+            0.0,
+            0.0,
+            0.0,
+            -0.18212820641929284,
+            -0.6411511986516416,
+            -1.5149155041435733,
+            -3.9128357594599947,
+            -8.27122827921994,
+            576.9871616996825,
+            2.197932358190883
+          ],
+          "quote_parallel_dv01": 563.9071115778061,
+          "chain_quote_dv01": [
+            -0.755772714146592,
+            0.0,
+            0.0,
+            0.0,
+            -0.18212820804835683,
+            -0.6411512034112208,
+            -1.5149155023450158,
+            -3.912835605670447,
+            -8.271227352356009,
+            576.9872258899918,
+            2.1979323611214814
+          ]
+        }
+      ],
+      "totals": {
+        "dirty_value": 3457363.242084024,
+        "quote_dv01": [
+          -2.7845844391849823,
+          0.0,
+          0.6587697211652994,
+          0.807315572630614,
+          -1.7010152313159779,
+          84.95752092415933,
+          33.366118706821,
+          578.2615533665521,
+          210.65584947459865,
+          0.0,
+          0.0
+        ],
+        "quote_parallel_dv01": 904.2215455153491
+      },
+      "step_diagnostics": [
+        {
+          "bump_bps": 1.0,
+          "templates": [
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central"
+          ],
+          "parallel_template": "central",
+          "chain_check": {
+            "max_absolute_error": 6.419030933102476e-05,
+            "max_tolerance_ratio": 0.010935554727566552,
+            "passed": true
+          },
+          "difference_from_1bp": {
+            "max_absolute_error": 0.0,
+            "max_tolerance_ratio": 0.0,
+            "passed": true
+          },
+          "parallel_chain_check": {
+            "max_absolute_error": 1.608732964086812e-05,
+            "max_tolerance_ratio": 0.002803124210413149,
+            "passed": true
+          },
+          "max_calibration_quote_error_bps": 1.1102230246251565e-10,
+          "max_calibration_price_error": 2.098321516541546e-14
+        },
+        {
+          "bump_bps": 0.5,
+          "templates": [
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central"
+          ],
+          "parallel_template": "central",
+          "chain_check": {
+            "max_absolute_error": 1.6047570511545928e-05,
+            "max_tolerance_ratio": 0.0027338877462948262,
+            "passed": true
+          },
+          "difference_from_1bp": {
+            "max_absolute_error": 2.792803570628166e-06,
+            "max_tolerance_ratio": 0.003599465658419204,
+            "passed": true
+          },
+          "parallel_chain_check": {
+            "max_absolute_error": 4.021386189378973e-06,
+            "max_tolerance_ratio": 0.0007007033620257127,
+            "passed": true
+          },
+          "max_calibration_quote_error_bps": 1.0984269049885143e-10,
+          "max_calibration_price_error": 2.0761170560490427e-14
+        },
+        {
+          "bump_bps": 0.1,
+          "templates": [
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central",
+            "central"
+          ],
+          "parallel_template": "central",
+          "chain_check": {
+            "max_absolute_error": 6.41819156044221e-07,
+            "max_tolerance_ratio": 0.00010934125955681534,
+            "passed": true
+          },
+          "difference_from_1bp": {
+            "max_absolute_error": 3.6868732422590256e-06,
+            "max_tolerance_ratio": 0.004757135509582533,
+            "passed": true
+          },
+          "parallel_chain_check": {
+            "max_absolute_error": 1.630795622986625e-07,
+            "max_tolerance_ratio": 2.841567443978071e-05,
+            "passed": true
+          },
+          "max_calibration_quote_error_bps": 1.0901002323038256e-10,
+          "max_calibration_price_error": 2.0539125955565396e-14
+        }
+      ],
+      "diagnostics_passed": true,
+      "small_shock_validation": [
+        {
+          "name": "parallel_up_1bp",
+          "shock_bps": [
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "status": "calculated",
+          "methods": {
+            "none": {
+              "gross_pnl": -904.060743611888,
+              "net_pnl": -904.060743611888,
+              "first_order_gross_pnl": -904.221528095426,
+              "first_order_error": 0.16078448353800923
+            },
+            "parallel": {
+              "gross_pnl": -0.3127125286093815,
+              "net_pnl": -374.30062727284457,
+              "first_order_gross_pnl": -0.189976992176907,
+              "first_order_error": -0.12273553643247448
+            },
+            "key_rate": {
+              "gross_pnl": -667.9523901608659,
+              "net_pnl": -806.1134689505963,
+              "first_order_gross_pnl": -668.05747182114,
+              "first_order_error": 0.10508166027409516
+            }
+          },
+          "max_calibration_quote_error_bps": 1.1074474670635936e-10
+        },
+        {
+          "name": "twist_2bp",
+          "shock_bps": [
+            -1.0,
+            -0.9831932773109243,
+            -0.9663865546218487,
+            -0.9495798319327731,
+            -0.9159663865546218,
+            -0.8151260504201681,
+            -0.6134453781512605,
+            -0.4117647058823529,
+            -0.008403361344537674,
+            0.39495798319327746,
+            1.0
+          ],
+          "status": "calculated",
+          "methods": {
+            "none": {
+              "gross_pnl": 326.6848424705677,
+              "net_pnl": 326.6848424705677,
+              "first_order_gross_pnl": 326.65787503228444,
+              "first_order_error": 0.026967438283236334
+            },
+            "parallel": {
+              "gross_pnl": 550.5278034449636,
+              "net_pnl": 176.53988870072845,
+              "first_order_gross_pnl": 550.499739937099,
+              "first_order_error": 0.028063507864658277
+            },
+            "key_rate": {
+              "gross_pnl": 301.76697192727164,
+              "net_pnl": 163.6058931375413,
+              "first_order_gross_pnl": 301.7419499812613,
+              "first_order_error": 0.0250219460103267
+            }
+          },
+          "max_calibration_quote_error_bps": 1.0734468869344482e-10
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "parallel_up_25bp",
+          "shock_bps": [
+            25.0,
+            25.0,
+            25.0,
+            25.0,
+            25.0,
+            25.0,
+            25.0,
+            25.0,
+            25.0,
+            25.0,
+            25.0
+          ],
+          "status": "calculated",
+          "methods": {
+            "none": {
+              "gross_pnl": -22505.392342400737,
+              "net_pnl": -22505.392342400737,
+              "first_order_gross_pnl": -22605.53820238565,
+              "first_order_error": 100.14585998491384
+            },
+            "parallel": {
+              "gross_pnl": -80.80432269430821,
+              "net_pnl": -454.7922374385434,
+              "first_order_gross_pnl": -4.749424804421993,
+              "first_order_error": -76.05489788988622
+            },
+            "key_rate": {
+              "gross_pnl": -16635.952647297374,
+              "net_pnl": -16774.113726087104,
+              "first_order_gross_pnl": -16701.436795528498,
+              "first_order_error": 65.48414823112398
+            }
+          },
+          "max_calibration_quote_error_bps": 1.6139867220488213e-10
+        },
+        {
+          "name": "parallel_down_25bp",
+          "shock_bps": [
+            -25.0,
+            -25.0,
+            -25.0,
+            -25.0,
+            -25.0,
+            -25.0,
+            -25.0,
+            -25.0,
+            -25.0,
+            -25.0,
+            -25.0
+          ],
+          "status": "calculated",
+          "methods": {
+            "none": {
+              "gross_pnl": 22706.39688300749,
+              "net_pnl": 22706.39688300749,
+              "first_order_gross_pnl": 22605.53820238565,
+              "first_order_error": 100.85868062183727
+            },
+            "parallel": {
+              "gross_pnl": -72.68133167252745,
+              "net_pnl": -446.66924641676263,
+              "first_order_gross_pnl": 4.749424804421993,
+              "first_order_error": -77.43075647694944
+            },
+            "key_rate": {
+              "gross_pnl": 16767.31616687828,
+              "net_pnl": 16629.15508808855,
+              "first_order_gross_pnl": 16701.436795528498,
+              "first_order_error": 65.87937134978347
+            }
+          },
+          "max_calibration_quote_error_bps": 7.265021917390868e-11
+        },
+        {
+          "name": "steepener_50bp",
+          "shock_bps": [
+            -25.0,
+            -24.579831932773107,
+            -24.159663865546218,
+            -23.739495798319325,
+            -22.899159663865547,
+            -20.3781512605042,
+            -15.336134453781513,
+            -10.294117647058822,
+            -0.21008403361344186,
+            9.873949579831937,
+            25.0
+          ],
+          "status": "calculated",
+          "methods": {
+            "none": {
+              "gross_pnl": 8183.330731429625,
+              "net_pnl": 8183.330731429625,
+              "first_order_gross_pnl": 8166.446875807111,
+              "first_order_error": 16.883855622514602
+            },
+            "parallel": {
+              "gross_pnl": 13780.072937524472,
+              "net_pnl": 13406.085022780237,
+              "first_order_gross_pnl": 13762.493498427475,
+              "first_order_error": 17.579439096996794
+            },
+            "key_rate": {
+              "gross_pnl": 7559.214679851729,
+              "net_pnl": 7421.053601061998,
+              "first_order_gross_pnl": 7543.548749531532,
+              "first_order_error": 15.665930320196821
+            }
+          },
+          "max_calibration_quote_error_bps": 8.514022820094169e-11
+        },
+        {
+          "name": "flattener_50bp",
+          "shock_bps": [
+            25.0,
+            24.579831932773107,
+            24.159663865546218,
+            23.739495798319325,
+            22.899159663865547,
+            20.3781512605042,
+            15.336134453781513,
+            10.294117647058822,
+            0.21008403361344186,
+            -9.873949579831937,
+            -25.0
+          ],
+          "status": "calculated",
+          "methods": {
+            "none": {
+              "gross_pnl": -8149.6227516476065,
+              "net_pnl": -8149.6227516476065,
+              "first_order_gross_pnl": -8166.446875807111,
+              "first_order_error": 16.82412415950421
+            },
+            "parallel": {
+              "gross_pnl": -13744.994450515482,
+              "net_pnl": -14118.982365259717,
+              "first_order_gross_pnl": -13762.493498427475,
+              "first_order_error": 17.49904791199333
+            },
+            "key_rate": {
+              "gross_pnl": -7527.938438292444,
+              "net_pnl": -7666.099517082174,
+              "first_order_gross_pnl": -7543.548749531532,
+              "first_order_error": 15.610311239088333
+            }
+          },
+          "max_calibration_quote_error_bps": 1.3850032232198828e-10
+        }
+      ],
+      "model_sensitivity": {
+        "baseline_anchor_spread_bps": 0.0,
+        "baseline_reference": "quote_analysis.totals / hedging",
+        "cases": [
+          {
+            "anchor_spread_bps": -25.0,
+            "totals": {
+              "dirty_value": 3457297.031038879,
+              "quote_dv01": [
+                -2.78453111264389,
+                0.0,
+                0.6587571052950807,
+                0.8073001120355912,
+                -1.700982655514963,
+                84.95589392539114,
+                33.36547972122207,
+                578.2504792330437,
+                210.65181526023662,
+                0.0,
+                0.0
+              ],
+              "quote_parallel_dv01": 904.2042290087556
+            },
+            "asset_value_difference": -66.21104514494073,
+            "calibration": {
+              "max_quote_error_bps": 1.0880185641326534e-10,
+              "max_model_price_error": 2.0539125955565396e-14
+            },
+            "fixed_base_hedge_value_difference": {
+              "none": -66.21104514494073,
+              "parallel": -32.235154409187025,
+              "key_rate": -53.796328823313004
+            },
+            "reoptimized_hedging": {
+              "instruments": [
+                "Hedge-Nov-2028",
+                "Hedge-Nov-2031",
+                "Hedge-Nov-2033"
+              ],
+              "unit_notional": 1000000.0,
+              "risk_matrix_rank": 3,
+              "condition_number": 3.090300393520566,
+              "methods": {
+                "none": {
+                  "weights": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "gross_notional": 0.0,
+                  "cost": 0.0,
+                  "cash_position": 0.0,
+                  "residual_key_rate_dv01": [
+                    -2.78453111264389,
+                    0.0,
+                    0.6587571052950807,
+                    0.8073001120355912,
+                    -1.700982655514963,
+                    84.95589392539114,
+                    33.36547972122207,
+                    578.2504792330437,
+                    210.65181526023662,
+                    0.0,
+                    0.0
+                  ],
+                  "residual_dv01": 904.2042290087556,
+                  "solver": {
+                    "success": true,
+                    "message": "Unhedged baseline; no optimization",
+                    "iterations": 0,
+                    "max_constraint_violation": 0.0
+                  },
+                  "objective": 0.9999999999999999,
+                  "objective_risk_metric": "key_rate",
+                  "risk_scale": 622.165810540304,
+                  "risk_scale_unit": "USD/bp"
+                },
+                "parallel": {
+                  "weights": [
+                    -0.14438163080696542,
+                    -0.7045279653234349,
+                    -1.0210277109237642
+                  ],
+                  "gross_notional": 1869937.3070541646,
+                  "cost": 373.9874614108329,
+                  "cash_position": 1773719.6695636848,
+                  "residual_key_rate_dv01": [
+                    -1.35566372278126,
+                    0.0,
+                    0.6587571052950807,
+                    0.8073001120355912,
+                    -1.353894823210843,
+                    86.17800469539159,
+                    9.054822967926995,
+                    584.867642685058,
+                    -85.15615178136238,
+                    -591.2667360212251,
+                    -2.2441068672942595
+                  ],
+                  "residual_dv01": 0.1899277061227167,
+                  "solver": {
+                    "success": true,
+                    "message": "Optimization terminated successfully",
+                    "iterations": 10,
+                    "max_constraint_violation": 0.0
+                  },
+                  "objective": 0.0002641878393109645,
+                  "objective_risk_metric": "parallel",
+                  "risk_scale": 904.2042115890654,
+                  "risk_scale_unit": "USD/bp"
+                },
+                "key_rate": {
+                  "weights": [
+                    -0.20654665411502238,
+                    -0.4746819942066778,
+                    0.009576738075543413
+                  ],
+                  "gross_notional": 690805.3863972436,
+                  "cost": 138.1610772794487,
+                  "cash_position": 648112.6162418538,
+                  "residual_key_rate_dv01": [
+                    -2.26242542083767,
+                    0.0,
+                    0.6587571052950807,
+                    0.8073001120355912,
+                    -1.572575682372144,
+                    85.40815932142272,
+                    -4.474346418029469,
+                    579.8078130209489,
+                    5.5794635509446096,
+                    4.071484961022404,
+                    0.02104861939756897
+                  ],
+                  "residual_dv01": 668.0446875599375,
+                  "solver": {
+                    "success": true,
+                    "message": "Optimization terminated successfully",
+                    "iterations": 17,
+                    "max_constraint_violation": 1.734723475976807e-17
+                  },
+                  "objective": 0.887580774457394,
+                  "objective_risk_metric": "key_rate",
+                  "risk_scale": 622.165810540304,
+                  "risk_scale_unit": "USD/bp"
+                }
+              }
+            }
+          },
+          {
+            "anchor_spread_bps": 25.0,
+            "totals": {
+              "dirty_value": 3457429.4543971834,
+              "quote_dv01": [
+                -2.7846377670648508,
+                0.0,
+                0.6587823372683488,
+                0.8073310336330906,
+                -1.7010478075244464,
+                84.95914795430144,
+                33.36675770470174,
+                578.272627712111,
+                210.65988376596943,
+                0.0,
+                0.0
+              ],
+              "quote_parallel_dv01": 904.2388623539591
+            },
+            "asset_value_difference": 66.21231315948535,
+            "calibration": {
+              "max_quote_error_bps": 1.0880185641326534e-10,
+              "max_model_price_error": 2.0539125955565396e-14
+            },
+            "fixed_base_hedge_value_difference": {
+              "none": 66.21231315948535,
+              "parallel": 32.23577174775481,
+              "key_rate": 53.797359082344855
+            },
+            "reoptimized_hedging": {
+              "instruments": [
+                "Hedge-Nov-2028",
+                "Hedge-Nov-2031",
+                "Hedge-Nov-2033"
+              ],
+              "unit_notional": 1000000.0,
+              "risk_matrix_rank": 3,
+              "condition_number": 3.0903003935216997,
+              "methods": {
+                "none": {
+                  "weights": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "gross_notional": 0.0,
+                  "cost": 0.0,
+                  "cash_position": 0.0,
+                  "residual_key_rate_dv01": [
+                    -2.7846377670648508,
+                    0.0,
+                    0.6587823372683488,
+                    0.8073310336330906,
+                    -1.7010478075244464,
+                    84.95914795430144,
+                    33.36675770470174,
+                    578.272627712111,
+                    210.65988376596943,
+                    0.0,
+                    0.0
+                  ],
+                  "residual_dv01": 904.2388623539591,
+                  "solver": {
+                    "success": true,
+                    "message": "Unhedged baseline; no optimization",
+                    "iterations": 0,
+                    "max_constraint_violation": 0.0
+                  },
+                  "objective": 0.9999999999999999,
+                  "objective_risk_metric": "key_rate",
+                  "risk_scale": 622.1896410893625,
+                  "risk_scale_unit": "USD/bp"
+                },
+                "parallel": {
+                  "weights": [
+                    -0.144388163017371,
+                    -0.7045286249559074,
+                    -1.0210250523705642
+                  ],
+                  "gross_notional": 1869941.8403438425,
+                  "cost": 373.9883680687685,
+                  "cash_position": 1773792.1808357174,
+                  "residual_key_rate_dv01": [
+                    -1.3557119754880054,
+                    0.0,
+                    0.6587823372683488,
+                    0.8073310336330906,
+                    -1.3539457504079384,
+                    86.18130881380274,
+                    9.053946989164494,
+                    584.8900266082043,
+                    -85.15972034624656,
+                    -591.2878510964158,
+                    -2.2441869789441578
+                  ],
+                  "residual_dv01": 0.18993298927011892,
+                  "solver": {
+                    "success": true,
+                    "message": "Optimization terminated successfully",
+                    "iterations": 10,
+                    "max_constraint_violation": 0.0
+                  },
+                  "objective": 0.0002641836961467638,
+                  "objective_risk_metric": "parallel",
+                  "risk_scale": 904.2388449333957,
+                  "risk_scale_unit": "USD/bp"
+                },
+                "key_rate": {
+                  "weights": [
+                    -0.2065466655014783,
+                    -0.4746819964783786,
+                    0.009576739522560902
+                  ],
+                  "gross_notional": 690805.4015024177,
+                  "cost": 138.16108030048355,
+                  "cash_position": 648137.4579215362,
+                  "residual_key_rate_dv01": [
+                    -2.2625120676341055,
+                    0.0,
+                    0.6587823372683488,
+                    0.8073310336330906,
+                    -1.5726359136843748,
+                    85.41143068178214,
+                    -4.474519922002472,
+                    579.83002113552,
+                    5.579676265699447,
+                    4.0716417373338984,
+                    0.02104942879449632
+                  ],
+                  "residual_dv01": 668.0702731073293,
+                  "solver": {
+                    "success": true,
+                    "message": "Optimization terminated successfully",
+                    "iterations": 17,
+                    "max_constraint_violation": 2.0816681711721685e-17
+                  },
+                  "objective": 0.8875807729268609,
+                  "objective_risk_metric": "key_rate",
+                  "risk_scale": 622.1896410893625,
+                  "risk_scale_unit": "USD/bp"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "conventions": {
+        "risk_unit": "settlement dirty USD/bp of original par quotes",
+        "jacobian": "d zero_decimal / d par_decimal; rows zero nodes, columns par quotes",
+        "templates": "central if q >= h; otherwise forward_second_order; evaluated per step",
+        "chain_check": "absolute tolerance 0.0001 USD/bp + 1e-05 * abs(chain)",
+        "scenario_positions": "fixed base quote-hedge weights; no reoptimization; net=gross-cost once",
+        "model_cases": "unobserved 1-day zero anchor spread +/-25bp, 1-month and later nodes unchanged"
+      },
+      "limitations": [
+        "报价风险属于项目par重标定模型，不是实际券或官方零息曲线风险",
+        "步长/链式诊断只检查数值一致性，不证明模型正确或策略有效",
+        "短端假设价值差不是时间损益；固定原头寸与重新优化结果分列",
+        "缺少实际融资、保证金、滑点和历史时点数据；未重新评估历史策略"
+      ],
+      "hedging": {
+        "instruments": [
+          "Hedge-Nov-2028",
+          "Hedge-Nov-2031",
+          "Hedge-Nov-2033"
+        ],
+        "unit_notional": 1000000.0,
+        "risk_matrix_rank": 3,
+        "condition_number": 3.0903003935203124,
+        "methods": {
+          "none": {
+            "weights": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "gross_notional": 0.0,
+            "cost": 0.0,
+            "cash_position": 0.0,
+            "residual_key_rate_dv01": [
+              -2.7845844391849823,
+              0.0,
+              0.6587697211652994,
+              0.807315572630614,
+              -1.7010152313159779,
+              84.95752092415933,
+              33.366118706821,
+              578.2615533665521,
+              210.65584947459865,
+              0.0,
+              0.0
+            ],
+            "residual_dv01": 904.2215455153491,
+            "solver": {
+              "success": true,
+              "message": "Unhedged baseline; no optimization",
+              "iterations": 0,
+              "max_constraint_violation": 0.0
+            },
+            "objective": 1.0000000000000002,
+            "objective_risk_metric": "key_rate",
+            "risk_scale": 622.1777257007797,
+            "risk_scale_unit": "USD/bp"
+          },
+          "parallel": {
+            "weights": [
+              -0.1443848969433895,
+              -0.7045282951429308,
+              -1.0210263816348555
+            ],
+            "gross_notional": 1869939.573721176,
+            "cost": 373.9879147442352,
+            "cash_position": 1773755.9248529666,
+            "residual_key_rate_dv01": [
+              -1.355687848748302,
+              0.0,
+              0.6587697211652994,
+              0.807315572630614,
+              -1.3539202866765558,
+              86.17965673874784,
+              9.054384982794367,
+              584.8788345394778,
+              -85.15793604651162,
+              -591.2772934579407,
+              -2.2441469227618023
+            ],
+            "residual_dv01": 0.18993034719687785,
+            "solver": {
+              "success": true,
+              "message": "Optimization terminated successfully",
+              "iterations": 10,
+              "max_constraint_violation": 0.0
+            },
+            "objective": 0.0002641857677104091,
+            "objective_risk_metric": "parallel",
+            "risk_scale": 904.221528095426,
+            "risk_scale_unit": "USD/bp"
+          },
+          "key_rate": {
+            "weights": [
+              -0.20654665980643935,
+              -0.47468199534298944,
+              0.009576738799222974
+            ],
+            "gross_notional": 690805.3939486517,
+            "cost": 138.16107878973034,
+            "cash_position": 648125.0369612026,
+            "residual_key_rate_dv01": [
+              -2.2624687436175246,
+              0.0,
+              0.6587697211652994,
+              0.807315572630614,
+              -1.572605797846198,
+              85.40979498586347,
+              -4.474433168870824,
+              579.8189169719193,
+              5.57956990727277,
+              4.071563348530245,
+              0.021049024092754276
+            ],
+            "residual_dv01": 668.0574802111928,
+            "solver": {
+              "success": true,
+              "message": "Optimization terminated successfully",
+              "iterations": 17,
+              "max_constraint_violation": 1.734723475976807e-18
+            },
+            "objective": 0.8875807736919964,
+            "objective_risk_metric": "key_rate",
+            "risk_scale": 622.1777257007797,
+            "risk_scale_unit": "USD/bp"
+          }
+        },
+        "risk_basis": "par_quote_rebootstrap"
+      }
     }
   }
 }
