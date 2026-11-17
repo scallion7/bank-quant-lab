@@ -1,0 +1,25 @@
+{
+  "as_of": "2026-11-16",
+  "input_label": "Hypothetical position using CFETS standard FR007 contract rules, official 2026-11-16 par quotes and published first fixing; future resets are model projections, not booked trade valuations.",
+  "contract": {
+    "name": "CFETS-standard-FR007-2Y-example",
+    "trade_date": "2026-11-16",
+    "tenor_months": 24,
+    "notional": 1000000,
+    "fixed_rate": 0.018,
+    "receive_fixed": true
+  },
+  "fixings": {
+    "2026-11-16": 0.0142
+  },
+  "fixing_source": "https://www.chinamoney.com.cn/ags/ms/cm-u-bk-currency/FrrHis?lang=CN&startDate=2026-11-16&endDate=2026-11-16",
+  "market_data": {
+    "path": "../data/raw/inputs.sqlite",
+    "observation_date": "2026-11-16"
+  },
+  "calibration": {
+    "short_rate": 0.0142,
+    "quote_risk": true,
+    "quote_bump_bps": 1.0
+  }
+}

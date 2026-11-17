@@ -47,7 +47,7 @@ uv run --locked bank-risk jobs status --job-id 1 --result
 
 到期顺延应收在实际支付前保留PV；本金回款是资产转现金，不能直接算收益；空头现金流按符号反转。演示最大归因残差约`2.00e−10 USD`。这是一套可核对的跨日模型账簿，订单按给定输入执行，没有策略寻优、真实融资/滑点或可交易回测结论。
 
-[ALM子项目](../asset-liability/README.md)现在可运行，配置包含固定息贷款、浮息等额本金贷款、固定存款及浮息存款。共享现金流层计算资产PV−负债PV的EVE，以及未来12个月按计息窗口重叠天数计提的NII；采用runoff，到期不续作、不再投资本金。已开始浮息期必须提供已知fixing，未来期用单曲线远期；压力下只重投影未来利率。分别展示重定价缺口、到期本金缺口和±100bp/扭转压力。EVE与NII并用的业务背景可参见[BIS银行账簿利率风险说明](https://www.bis.org/committees/bcbs/basel-framework/standard/srp/31/inforce/2026-01-01/published/2024-07-16)；本项目不实现监管标准化模型或中国银行监管合规证明。
+[ALM子项目](../asset-liability/README.md)已完成四阶段扩展：USD/CNY固定与浮息合同、月度及合同贡献、存款行为和提前退出、恒定余额续作、贴现/投影/指数风险、标准压力和EVE–NII对冲比较。共享现金流层计算资产PV−负债PV的EVE，以及未来12个月按应计窗口重叠天数计提的runoff NII；经营NII另计续作与桥接利息，保持当前账簿EVE口径。人民币入口显式获取官方FR007 par/LPR，标定模型曲线并绑定已知fixing；合同、未来指数路径和行为参数仍为合成假设。EVE与NII并用的业务背景可参见[BIS银行账簿利率风险说明](https://www.bis.org/committees/bcbs/basel-framework/standard/srp/31/inforce/2026-01-01/published/2024-07-16)；本项目不实现监管标准化模型或中国银行监管合规证明。
 
 ## 持久任务与运行维护
 
@@ -256,4 +256,4 @@ uv run --locked ruff check src tests app.py
 
 原首版保留本地Git标签`fixed-income-v1.0.0`，本轮1.1.0增强版使用本地标签`bank-quant-v1.1.0`。版本号以安装元数据为唯一来源，CLI与界面一致。根仓库[自动检查配置](../.github/workflows/fixed-income-risk.yml)执行锁定安装、Ruff、离线tests和扩展demo；本地验证不冒充远程Actions执行。完整示例需要源码仓库configs和app；任务运行与旧报告锁以Linux单机为验证范围。
 
-当前ALM支持合成合同计量，信用风险仍处于研究规划阶段。后续扩展包括国内实券与二级行情、存款行为及提前偿还、多曲线和更多产品、业务权限与部署运维，并需相应的数据条件、合同口径和验证证据。旧测试期已经使用，新的策略研究须另定协议。
+当前ALM已实现行为/提前退出、多曲线及经营续作的模型实验，信用子项目已实现 UCI 静态建模、独立校准、启用/回滚、评分与延迟标签评价、开发集稳定性及运行测量，运行见[信用 README](../credit-risk/README.md)。后续扩展包括真实客户行为校准、国内实券与二级行情、实际FR007合同逐期重置、更多产品、业务权限与部署运维，并需相应的数据条件、合同口径和验证证据。旧测试期已经使用，新的策略研究须另定协议。

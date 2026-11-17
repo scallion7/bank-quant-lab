@@ -88,4 +88,19 @@ Scope: 合成银行账簿与可核实公开市场输入；标准公式为研究�
 
 ## 信用风险 CR0–CR3 实现契约
 
-基线：`f69ee5f3023aed78ed32c970affe6f0289b230e5`；保留并行ALM开发。目标为免注册UCI数据审查、分组划分、LR/HGB及独立sigmoid校准、批量评分、只读展示、分布监控与确定性时间机制测试。输入为唯一`credit-risk/data/raw/uci_credit.csv`与`credit-risk/configs/uci.json`；结果在现有SQLite，完整评分工件每内容仅存一次。缺数据不回退合成源，页面不训练。入口为`bank-risk fetch-credit/credit-audit/credit-train/credit-score/credit-monitor/credit-temporal`。验收：信用单元与集成测试、现有回归、Ruff、真实数据端到端及页面不写任务检查。结果仅支持静态样本评价。假设见CR-A01–09。
+基线：`f69ee5f3023aed78ed32c970affe6f0289b230e5`；保留并行ALM开发。目标为免注册UCI数据审查、分组划分、LR/HGB及独立sigmoid校准、批量评分、只读展示、分布监控与确定性时间机制测试。输入为唯一`credit-risk/data/raw/uci_credit.csv`与`credit-risk/configs/uci.json`；结果在现有SQLite，完整评分工件每内容仅存一次。缺数据不回退合成源，页面不训练。入口为`bank-risk fetch-credit/credit-audit/credit-train/credit-score/credit-monitor/credit-temporal`。验收：信用单元与集成测试、现有回归、Ruff、真实数据端到端及页面不写任务检查。结果仅支持静态样本评价。假设见CR-A系列；审阅发现追加现有账本，不重选实验协议。
+
+## 信用风险 CR4–CR7：模型管理、效果回流与研究交付
+
+Base commit: `88bbc57ee2c61c464fe257ee2a059a1d1dbcc700`；保留已有未提交信用与ALM工作。
+Target: 沿用LR/HGB，完成按研究/用途启用与回滚、延迟标签批次评价、仅开发集稳定性研究、模型环境与运行交付验收。
+Inputs: UCI规范CSV/冻结协议、成功训练/评分任务、显式日期及标签CSV；无需注册。
+Outputs: 唯一results.sqlite中的启用历史及任务结果，现有只读页面；既有README/指南/研究/开发记录原位更新。
+Success: 信用专属与全仓pytest、Ruff；真实UCI批次与合成延迟标签闭环、独立安装运行检查。
+Scope: 不改原测试模型选择与校准结论，不新增CatBoost，不生成真实OOT或LGD/EAD/ECL结论，不自动发布远程或提交混合工作区。
+
+## ALM 研究交付完善
+
+Target：完成用户授权的交付基线、专题研究、批量导入/历史复算、FR007产品核验、行为验证流程、跨结果比较及ALM规模测试。基线`88bbc57`，包含已验收但未提交的四阶段工作区；并行信用开发保留。ASK=never，balanced/draft。用户确认没有真实客户数据，行为部分使用明示合成观测验收与参数敏感性，真实经验结论不在可取得证据之内。
+
+Inputs：显式获取的官方利率、规范合同CSV/余额控制、冻结研究配置、可选外部行为观测。Outputs：继续复用SQLite任务结果、唯一历史输入存储、原位文档和本地可检出的交付提交/标签；不创建重复报告或原始文件备份。Success：专项与全量测试、真实利率研究/产品核验/规模任务、旧输入复算、只读比较、同一交付树的干净环境验证。Scope：本地研究交付；无真实客户校准、监管报送或多人生产部署的隐含承诺。

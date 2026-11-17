@@ -1,0 +1,29 @@
+{
+  "study_id": "cny-eve-nii-tradeoff",
+  "protocol_version": "alm-tradeoff-v1",
+  "market_data": {"path": "../data/raw/inputs.sqlite"},
+  "development_dates": ["2026-10-23", "2026-10-28", "2026-11-02"],
+  "evaluation_dates": ["2026-11-06", "2026-11-11", "2026-11-16"],
+  "history_changes": 10,
+  "structures": [
+    {"name": "long_fixed", "fixed_asset_fraction": 0.8, "asset_months": 60},
+    {"name": "floating_heavy", "fixed_asset_fraction": 0.2, "asset_months": 60},
+    {"name": "shorter_assets", "fixed_asset_fraction": 0.8, "asset_months": 24}
+  ],
+  "betas": [0.1, 0.8],
+  "book": {
+    "asset_balance": 8000000, "term_liability_balance": 6000000, "nmd_balance": 1500000,
+    "term_liability_months": 12, "fixed_asset_rate": 0.036, "floating_asset_spread": 0.008,
+    "term_liability_rate": 0.015, "initial_nmd_rate": 0.003, "lag_months": 2,
+    "core_fraction": 0.8, "core_runoff_annual": 0.08, "noncore_runoff_annual": 0.5,
+    "terminal_months": 60, "annual_prepayment": 0.06, "annual_withdrawal": 0.03,
+    "withdrawal_interest_rate": 0.003, "runoff_sensitivity_per_100bp": 0.04,
+    "borrowing_rate": 0.025, "lending_rate": 0.01,
+    "fixed_renewal_spread": 0.012, "liability_renewal_spread": -0.002
+  },
+  "key_tenors": [0.25, 1, 3, 5, 10],
+  "joint_weights": [0, 0.5, 1],
+  "hedge_settings": {"gross_limit": 6, "per_instrument_limit": 3, "cost_bps": 2, "ridge": 0.0001},
+  "bump_bps": 1,
+  "tradeoff_fraction": 0.01
+}

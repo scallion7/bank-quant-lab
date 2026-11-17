@@ -1,0 +1,23 @@
+{
+  "study_name": "Synthetic monthly deposit calibration and temporal validation",
+  "currency": "CNY",
+  "train_end": "2024-12-31",
+  "as_of": "2025-12-31",
+  "source": {
+    "kind": "synthetic",
+    "description": "Deterministic synthetic observations for interface and recovery validation; no real customer calibration.",
+    "seed": 1729,
+    "start_month": "2021-01",
+    "months": 60,
+    "rate_noise_bps": 0.5,
+    "products": [
+      {"name": "synthetic-retail", "opening_balance": 1500000, "monthly_new_money": 15000,
+       "intercept": 0.002, "beta": 0.25, "lag_months": 2, "annual_runoff": 0.08},
+      {"name": "synthetic-wholesale", "opening_balance": 2000000, "monthly_new_money": 40000,
+       "intercept": 0.001, "beta": 0.7, "lag_months": 1, "annual_runoff": 0.35}
+    ]
+  },
+  "fit": {"lag_months": [0, 1, 2, 3], "beta_bounds": [0, 1], "min_train_months": 24},
+  "sensitivity": {"beta": [0, 0.25, 0.5, 1], "lag_months": [0, 1, 2, 3],
+                  "annual_runoff": [0, 0.08, 0.2, 0.5]}
+}

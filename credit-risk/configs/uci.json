@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "study_id": "uci_credit_behavior_v1",
+  "seed": 1729,
+  "source": {
+    "name": "uci_credit_card",
+    "url": "https://archive.ics.uci.edu/static/public/350/data.csv",
+    "sha256": "45bcf4df62ff2e237a74eb155cabfb4bbbc171219a0637daef44fdad07503dd0",
+    "expected_rows": 30000
+  },
+  "split_fractions": {"train": 0.6, "tune": 0.15, "calibration": 0.1, "test": 0.15},
+  "models": {
+    "logistic_c": [0.1, 1.0],
+    "hgb_leaf_nodes": [15, 31],
+    "hgb_max_iter": 100,
+    "hgb_learning_rate": 0.08,
+    "hgb_min_samples_leaf": 30
+  },
+  "evaluation": {
+    "bins": 10,
+    "bootstrap_resamples": 200,
+    "bootstrap_seed": 1730,
+    "cost_ratios": [1, 5, 10],
+    "importance_sample_size": 1000,
+    "importance_repeats": 3
+  }
+}

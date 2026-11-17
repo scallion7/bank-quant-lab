@@ -5,11 +5,13 @@ on:
     paths:
       - "fixed-income-risk/**"
       - "asset-liability/**"
+      - "credit-risk/**"
       - ".github/workflows/fixed-income-risk.yml"
   pull_request:
     paths:
       - "fixed-income-risk/**"
       - "asset-liability/**"
+      - "credit-risk/**"
       - ".github/workflows/fixed-income-risk.yml"
   workflow_dispatch:
 

@@ -22,14 +22,24 @@ def _store():
 
 
 def _result(store, task):
-    identifier = store.head(task)
-    newest = store.latest(task)
+    if task == "alm":
+        available = _alm_saved_ids(store)
+        identifier = available[0] if available else None
+        newest = max((job for name in ("alm", "alm_import") if (job := store.latest(name))),
+                     key=lambda job: job["id"], default=None)
+    else:
+        identifier = store.head(task)
+        newest = store.latest(task)
     if newest and newest["id"] != identifier:
         st.warning(f"最近请求 #{newest['id']} 状态为 {newest['status']}。"
                    "下方若有结果，属于此前成功任务。")
     if identifier is None:
         st.info("该模块还没有成功结果。")
         return None
+    if task == "alm":
+        if len(available) > 1:
+            identifier = st.selectbox("选择已保存的资产负债账簿", available,
+                                      format_func=lambda item: f"任务 #{item}", key="alm_result_job")
     st.caption(f"规范结果：任务 #{identifier} · 数据库 {DATABASE_PATH.name} · 页面刷新只读取结果")
     return store.read_result(identifier)
 
@@ -47,18 +57,28 @@ def render_extension(name: str) -> None:
             st.code("uv run --locked bank-risk lifecycle", language="bash")
         elif name == "alm":
             st.subheader("银行资产负债：经济价值与净利息收入")
-            st.caption("合成固定/浮息资产与存款；单曲线、到期不续作，不包含存款行为或提前偿还模型。")
-            st.code("uv run --locked bank-risk alm", language="bash")
+            st.caption("USD/CNY 合同、经济价值与收入压力；行为和续作按结果中声明的假设计算。")
+            st.code("uv run --locked bank-risk alm\n"
+                    "uv run --locked bank-risk fetch-alm-market\n"
+                    "uv run --locked bank-risk alm --config ../asset-liability/configs/cny_book.json", language="bash")
         else:
             st.subheader("可靠任务与日期模型性能")
             st.code("uv run --locked bank-risk jobs health\nuv run --locked bank-risk dated-benchmark", language="bash")
         store = _store()
         if store is None:
+            if name == "alm":
+                _alm_research(None)
             return
         if name == "operations":
             _operations(store)
             return
         result = _result(store, name)
+        if name == "alm":
+            if result is not None:
+                _alm(result)
+            _alm_comparison(store)
+            _alm_research(store)
+            return
         if result is None:
             return
         {"auctions": _auctions, "lifecycle": _lifecycle, "alm": _alm}[name](result)
@@ -118,7 +138,9 @@ def _alm(result):
         ("eve", "经济价值 EVE"), ("nii_12m", "12个月 NII")), strict=True):
         column.metric(f"{label}（{currency}）", f"{base[key]:,.2f}")
     st.caption(f"估值日 {result['as_of']}；NII计提截至 {result['nii_horizon_end']}。"
-               "已开始浮息期使用已知fixing，未来期随压力曲线重新投影。")
+               "已知fixing锁定；未来利率按投影曲线或显式指数路径计算。")
+    st.caption(f"账簿：{result['book_name']} · 数据来源：{result.get('provenance', {}).get('source', '未声明')}。"
+               "顶部NII为既有账簿runoff；经营续作单独展示。")
     rows = pd.DataFrame(result["scenarios"])
     figure = go.Figure()
     figure.add_bar(x=rows["name"], y=rows["delta_eve"], name="EVE变化")
@@ -146,8 +168,170 @@ def _alm(result):
     st.dataframe(pd.DataFrame(result["repricing_gap"]), hide_index=True, key="alm_repricing")
     st.write("本金到期缺口")
     st.dataframe(pd.DataFrame(result["maturity_gap"]), hide_index=True, key="alm_maturity")
+    if "operating" in result:
+        operating = result["operating"]
+        st.write("经营续作与收入")
+        a, b = st.columns(2)
+        a.metric(f"恒定计息余额 NII（{currency}）", f"{operating['nii_12m']:,.2f}",
+                 delta=f"{operating['incremental_nii']:,.2f}")
+        b.metric(f"最大余额守恒残差（{currency}）", f"{operating['max_balance_residual']:.2e}")
+        st.caption("按未调整退出日补充本金；支付顺延的借款/出借桥接利息计入经营NII，新增业务不进入EVE。")
+        st.dataframe(pd.DataFrame(operating["monthly"]), hide_index=True, key="alm_operating_monthly")
+        with st.expander("续作与余额对账"):
+            st.dataframe(pd.DataFrame(operating["balance_ledger"]), hide_index=True, key="alm_renewal_ledger")
+    if result.get("behavior_sensitivity"):
+        st.write("存款行为参数敏感性")
+        st.dataframe(pd.DataFrame(result["behavior_sensitivity"]), hide_index=True, key="alm_behavior_grid")
+    if "risk" in result:
+        risk = result["risk"]
+        st.write("期限风险与标准冲击公式")
+        mode = st.selectbox("存款流失模型", list(risk["behavior_modes"]),
+                            format_func=lambda name: "固定流失率" if name == "fixed" else "随利差变化的流失率",
+                            key="alm_risk_mode")
+        measures = risk["behavior_modes"][mode]
+        st.caption(f"NII口径：{risk.get('nii_basis', 'runoff')}；单位 {risk['risk_unit']}。"
+                   "显式未来LPR路径在曲线冲击下固定，其敏感度另列；标准公式研究结果不代表监管报送。")
+        chart = go.Figure()
+        for field, label in (("discount", "贴现"), ("projection", "投影"), ("joint", "联合")):
+            chart.add_bar(x=risk["key_tenors"], y=measures[field]["eve_dv01"], name=label)
+        chart.update_layout(xaxis_title="期限（年）", yaxis_title=risk["risk_unit"], template="plotly_white")
+        st.plotly_chart(chart, width="stretch", key="alm_key_rates")
+        st.dataframe(pd.DataFrame(measures["scenarios"])[["name", "delta_eve", "delta_nii", "nii_prescribed"]],
+                     hide_index=True, key="alm_standard_scenarios")
+        st.dataframe(pd.DataFrame(measures["index_path"]), hide_index=True, key="alm_index_risk")
+    if "hedging" in result:
+        hedge = result["hedging"]
+        st.write("对冲与EVE–NII权衡")
+        methods = [{"method": name, **value} for name, value in hedge["methods"].items()]
+        columns = ["method", "gross_notional", "cost", "base_nii_12m", "eve_risk_l2", "nii_risk_l2",
+                   "validation_eve_rms", "validation_nii_rms"]
+        st.dataframe(pd.DataFrame(methods)[columns], hide_index=True, key="alm_hedge_methods")
+        grid = pd.DataFrame(hedge["joint_grid"])
+        chart = go.Figure(go.Scatter(x=grid["eve_risk_l2"], y=grid["nii_risk_l2"],
+                                    mode="markers+text", text=grid["eve_weight"].astype(str),
+                                    textposition="top center", name="EVE目标权重"))
+        chart.update_layout(xaxis_title=f"EVE敏感度范数（{currency}/bp）",
+                            yaxis_title=f"NII敏感度范数（{currency}/bp）", template="plotly_white")
+        st.plotly_chart(chart, width="stretch", key="alm_tradeoff")
+        st.caption("权重网格优化利率敏感度；图中权重不是收益预测。债券含浮息融资腿，互换为模型工具，费用单列。")
+        chosen = st.selectbox("查看对冲方案", list(hedge["methods"]), key="alm_hedge_method")
+        st.dataframe(pd.DataFrame(hedge["methods"][chosen]["validation"]), hide_index=True, key="alm_hedge_validation")
+        with st.expander("模型工具与约束"):
+            st.json({"instruments": hedge["instruments"], "conventions": hedge["conventions"],
+                     "joint_grid": hedge["joint_grid"]})
     with st.expander("合同现金流、利率来源和口径"):
-        st.json({"contracts": result["contracts"], "conventions": result["conventions"]})
+        st.json({"contracts": result["contracts"], "conventions": result["conventions"],
+                 "provenance": result.get("provenance", {}), "import_audit": result.get("import_audit")})
+
+
+def _alm_saved_ids(store):
+    with store.connect() as conn:
+        return [row[0] for row in conn.execute(
+            "SELECT id FROM jobs WHERE task IN ('alm','alm_import') AND status='succeeded' ORDER BY id DESC")]
+
+
+def _alm_comparison(store):
+    available = _alm_saved_ids(store)
+    if len(available) < 2:
+        return
+    with st.expander("已保存账簿并排比较"):
+        selected = st.multiselect("选择至少两个已保存任务", available, default=[],
+                                  format_func=lambda item: f"任务 #{item}", key="alm_compare_jobs")
+        if len(selected) < 2:
+            st.info("选择任务后读取已有结果；此处不重新计算账簿。")
+            return
+        from .alm_inputs import compare_alm_results
+
+        compared = compare_alm_results([(identifier, store.read_result(identifier)) for identifier in selected])
+        st.caption("跨日期值只作并列展示，不解释为期间损益；不同币种不合计，不作汇率换算。")
+        if compared["same_date_currency_behavior"]:
+            st.caption("日期、币种和行为模式一致：差额相对第一个所选任务，仅用于账簿横向比较。")
+        st.dataframe(pd.DataFrame(compared["rows"]), hide_index=True, key="alm_saved_comparison")
+
+
+def _alm_research(store):
+    tasks = {
+        "alm_study": ("EVE–NII 专题研究", "alm-study"),
+        "alm_behavior_validation": ("行为参数与时间验证", "alm-behavior-validation"),
+        "alm_fr007": ("FR007 合同独立核验", "alm-fr007"),
+        "alm_benchmark": ("ALM 规模与资源测量", "alm-benchmark"),
+    }
+    with st.expander("专题研究与验证结果"):
+        task = st.selectbox("选择已保存研究类型", list(tasks),
+                            format_func=lambda item: tasks[item][0], key="alm_research_task")
+        result = _result(store, task) if store is not None else None
+        if result is None:
+            st.info("先显式运行该任务，再刷新查看结果。")
+            st.code(f"uv run --locked bank-risk {tasks[task][1]}", language="bash")
+            return
+        _alm_research_result(task, result)
+        with st.expander("完整已存结果与审计口径"):
+            st.json(result)
+
+
+def _alm_research_result(task, result):
+    """Render persisted summaries without importing or invoking model runners."""
+    if result.get("schema_version") != 1:
+        raise ValueError("unsupported ALM research result version")
+    if task == "alm_study":
+        a, b, c = st.columns(3)
+        a.metric("账簿研究案例数", result["case_count"])
+        b.metric("开发期选定 EVE 权重", result["selected_joint_eve_weight"])
+        c.metric("评价期风险权衡案例数", len(result["evaluation_tradeoff_cases"]))
+        st.caption("权重仅由开发期选择；标准、基差、历史压力分别评价。固定账簿压力不代表交易收益。")
+        st.caption(f"开发日期：{', '.join(result['development_dates'])}；评价日期：{', '.join(result['evaluation_dates'])}")
+        st.dataframe(pd.DataFrame(result["aggregate"]), hide_index=True, key="alm_study_aggregate")
+        if result["evaluation_tradeoff_cases"]:
+            st.dataframe(pd.DataFrame(result["evaluation_tradeoff_cases"]), hide_index=True,
+                         key="alm_study_tradeoffs")
+        else:
+            st.info("本协议评价样本中未记录达到阈值的 EVE 改善且 NII 恶化案例。")
+    elif task == "alm_behavior_validation":
+        label = "合成观测验收，不代表真实客户校准" if result["synthetic"] else "外部观测；来源与适用范围由输入声明"
+        st.caption(f"{label}。训练截止 {result['train_end']}；评价可得截止 {result['as_of']}。")
+        rows = []
+        for product in result["products"]:
+            rows.append({"product": product["product"], **product["fit"],
+                         "train_months": product["train_months"], "validation_months": product["validation_months"],
+                         **{f"{method}_rmse_bps": metrics["rmse_bps"]
+                            for method, metrics in product["rate_metrics"].items()},
+                         "runoff_mae": product["runoff_metrics"]["fitted"]["mae_amount"]})
+        st.dataframe(pd.DataFrame(rows), hide_index=True, key="alm_behavior_fits")
+        name = st.selectbox("查看产品验证记录", [p["product"] for p in result["products"]], key="alm_behavior_product")
+        selected = next(p for p in result["products"] if p["product"] == name)
+        st.dataframe(pd.DataFrame(selected["predictions"]), hide_index=True, key="alm_behavior_predictions")
+        st.caption("参数在训练期冻结；敏感性结果用于解释，不回选模型。单池流失估计不识别核心/非核心结构。")
+    elif task == "alm_fr007":
+        base, reference = result["base"], result["reference"]
+        st.caption(result["input_label"])
+        a, b, c = st.columns(3)
+        a.metric("FR007 合同 NPV（CNY）", f"{base['npv']:,.4f}")
+        b.metric("有符号应计（CNY）", f"{base['signed_accrued']:,.4f}")
+        c.metric("独立参照 NPV 误差（CNY）", f"{reference['npv_error']:.2e}")
+        if reference["passed"]:
+            st.success("合同现金流、估值与应计的独立参照核验通过。")
+        else:
+            st.error("合同独立参照核验未通过。")
+        st.dataframe(pd.DataFrame(base["cashflows"]).drop(columns=["resets"], errors="ignore"),
+                     hide_index=True, key="alm_fr007_cashflows")
+        risk = result.get("quote_risk")
+        if risk:
+            st.dataframe(pd.DataFrame({"quote_tenor": risk["terms"], "quote_dv01": risk["quote_dv01"],
+                                       "half_step_quote_dv01": risk["half_step_quote_dv01"]}),
+                         hide_index=True, key="alm_fr007_quote_risk")
+        st.caption("已知 fixing 在压力下固定；报价风险逐次重标定。该核验不保证实际成交价格。")
+    elif task == "alm_benchmark":
+        rows = [{"term_contracts": case["term_contracts"], "nmd_cohorts": case["nmd_cohorts"],
+                 "base_cashflow_count": case["base_cashflow_count"], "renewal_event_count": case["renewal_event_count"],
+                 "analysis_median_seconds": case["analysis"]["median_seconds"],
+                 "serialization_median_seconds": case["serialization"]["median_seconds"],
+                 "peak_rss_mib": case["memory"]["peak_rss_bytes"] / 1024**2,
+                 "output_bytes": case["output_bytes"], "repeat_outputs_identical": case["repeat_outputs_identical"]}
+                for case in result["cases"]]
+        st.caption("完整 ALM 计算、序列化和隔离进程峰值内存分别记录；本机容量结果不等同固收加速基准。")
+        st.dataframe(pd.DataFrame(rows), hide_index=True, key="alm_benchmark_cases")
+    else:
+        raise ValueError("unknown ALM research task")
 
 
 def _operations(store):

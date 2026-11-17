@@ -872,16 +872,17 @@ def annual_analysis(overview, stress, source_tab, snapshot_summary) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="固收组合风险 | Bank Quant Lab", page_icon="📊", layout="wide")
-    st.caption(f"BANK QUANT LAB  /  FIXED INCOME  ·  v{__version__} 研究展示版")
-    st.title("固收组合风险与对冲")
-    st.caption("USD 年度模型与日期化半年付息模型 · 连续复利零息曲线 · 非交易回测")
+    st.set_page_config(page_title="银行量化研究 | Bank Quant Lab", page_icon="📊", layout="wide")
+    st.caption(f"BANK QUANT LAB  ·  v{__version__} 研究展示版")
+    st.title("银行量化研究：固收与资产负债管理")
+    st.caption("债券现金流、USD/CNY银行账簿、收入与经济价值压力 · 明确模型约定与数据来源")
     st.caption("演示路径：先看年度风险与预算，再看日期现金流；有本地 Treasury 文件时，"
                "在日期页选择精确观察日并勾选报价风险，查看曲线传导与短端假设。")
     snapshot_summary = st.container()
-    overview, stress, source_tab, research_tab, dated_tab, auctions, lifecycle, alm, operations = st.tabs(
+    (overview, stress, source_tab, research_tab, dated_tab, auctions, lifecycle,
+     alm, operations, credit) = st.tabs(
         ["组合概览", "压力与对冲", "来源与口径", "保留历史研究", "日期化估值",
-         "实券复核", "跨日账簿", "资产负债管理", "任务与性能"]
+         "实券复核", "跨日账簿", "资产负债管理", "任务与性能", "信用风险"]
     )
     annual_analysis(overview, stress, source_tab, snapshot_summary)
     with research_tab:
@@ -892,6 +893,10 @@ def main() -> None:
                             (alm, "alm"), (operations, "operations")):
         with container:
             render_extension(name)
+    with credit:
+        from bank_risk.credit.views import render_credit
+
+        render_credit()
     st.caption(f"Bank Quant Lab v{__version__} · 研究展示版 · 同日模型分析与历史研究各自独立")
 
 

@@ -48,6 +48,18 @@ def test_fixed_shock_anchors_survive_irrelevant_far_node():
         assert a["delta_nii"] == b["delta_nii"]
 
 
+def test_custom_shock_breakpoints_do_not_depend_on_native_curve_grid():
+    book = config()
+    book["curve"].update(tenors=[1/365, 10], rates=[.02, .02])
+    book["scenarios"] = [{"name": "triangle", "tenors": [1/365, 1, 3, 10],
+                           "shocks_bps": [0, 100, -50, 0]}]
+    sparse = analyze_alm(book)
+    book["curve"].update(tenors=[1/365, 1, 3, 10], rates=[.02]*4)
+    dense = analyze_alm(book)
+    assert sparse["scenarios"][0]["delta_eve"] == pytest.approx(dense["scenarios"][0]["delta_eve"], abs=1e-7)
+    assert sparse["scenarios"][0]["delta_nii"] == pytest.approx(dense["scenarios"][0]["delta_nii"], abs=1e-7)
+
+
 def test_legacy_rule_and_custom_shocks_are_explicit():
     book = config()
     book.pop("scenario_set")
@@ -58,6 +70,25 @@ def test_legacy_rule_and_custom_shocks_are_explicit():
     assert result["scenarios"][0]["delta_nii"] == 0
     book["scenarios"][0]["tenors"] = [1, 1]
     with pytest.raises(ValueError, match="increasing"):
+        analyze_alm(book)
+
+
+def test_custom_scenarios_target_curves_independently():
+    book = config()
+    book["scenarios"] = [{"name": target, "target": target, "tenors": [0, 10],
+                           "shocks_bps": [100, 100]}
+                          for target in ("discount", "projection", "joint")]
+    discount, projection, joint = analyze_alm(book)["scenarios"]
+    assert discount["target"] == "discount"
+    assert discount["delta_nii"] == 0
+    assert discount["delta_eve"] != 0
+    assert projection["delta_nii"] != 0
+    assert projection["delta_nii"] == joint["delta_nii"]
+    for row in projection["contributions"]:
+        if row["name"] in ("Fixed-loan-pool", "Fixed-term-deposits"):
+            assert row["delta_eve"] == 0
+    book["scenarios"][0]["target"] = "invalid"
+    with pytest.raises(ValueError, match="target"):
         analyze_alm(book)
 
 

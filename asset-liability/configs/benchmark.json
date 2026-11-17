@@ -1,0 +1,11 @@
+{
+  "benchmark_id": "cny-alm-capacity",
+  "protocol_version": "alm-full-output-v1",
+  "as_of": "2026-11-16",
+  "portfolio_sizes": [10, 30, 100],
+  "scenario_count": 4,
+  "repetitions": 3,
+  "warmups": 1,
+  "seed": 1729,
+  "memory_timeout_seconds": 600
+}

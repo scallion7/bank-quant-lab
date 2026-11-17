@@ -142,17 +142,25 @@ A-045的零息风险仍保留，新增报价风险使用独立字段；A-039的�
 | A-090 | 余额 | 原始本金、当前计息本金、到期待付本金与未付本金分列；应计期已结束未支付的本金不再计息；负债贡献取负号 | semantic | default |
 | A-091 | 情景可比性 | 无scenario_set配置维持legacy_v1网格归一化；规范账簿显式采用model_v2：固定1日与10年锚点线性±50bp扭转，锚外保持端值；自定义情景独立固定期限锚点，单位bp | semantic | default |
 | A-092 | 结果兼容 | 新ALM结果schema_version=2，保留旧base/scenarios/contracts/gaps；增加月度、合同贡献、规则身份，旧无版本结果按1读取；不复制旧任务正文 | interface | default |
-| A-093 | 验证容限 | 金额守恒使用绝对1e-6加相对1e-10；风险有限差分另以步长稳定性/独立完整重估验证；不把测试通过外推为真实银行模型有效 | semantic | default |
+| A-093 | 验证容限 | 行为/续作内部金额守恒使用绝对1e-7加相对1e-10；聚合验收允许绝对1e-6；风险有限差分另以步长稳定性/独立完整重估验证；不把测试通过外推为真实银行模型有效 | semantic | sweep |
 | A-094 | 人民币合同 | CN_IB采用锁定QuantLib中国银行间日历；US_FED旧路径保留。合同ACT/365F或ACT/360，未调整规则期计息、Following付款；reset_months独立于payment_months，均限1/3/6/12且规则可整除。默认曲线指数；LPR1Y/LPR5Y使用显式历史fixing及未来分段常数路径，不自动从国债曲线推导 | semantic | default |
 | A-095 | 曲线分离 | 贴现与投影分别传DateCurve，同输入退化旧单曲线；曲线时间仍ACT365F连续zero，合同计息分母单独选择。未来指数路径与zero分开冲击；已知fixing在所有情景锁定 | semantic | default |
 | A-096 | 标准压力 | basel_srp31_2026采用2024-07-16文本：USD平/短/长200/300/225bp，CNY225/300/150bp；S=s exp(-t/4)、L=l(1-exp(-t/4))，陡=-.65S+.9L，平=.8S-.6L；仅±平移为规定NII情景。默认不裁剪下限；显式非正floor为研究设置，非中国监管认定 | semantic | default |
-| A-097 | 风险与指数 | 共同key_tenors帽形基函数、端点常数延伸，1bp中心差分；贴现/投影/联合分别计算，另报独立平移及求和残差；LPR等显式未来路径默认固定，另做路径利率敏感度 | semantic | default |
+| A-097 | 风险与指数 | 共同key_tenors帽形基函数、端点常数延伸，先将覆盖内关键期限并入原生节点再施加扰动，保持基准连续曲线不变；1bp中心差分；贴现/投影/联合分别计算，另报独立平移及求和残差；LPR等显式未来路径默认固定，另做路径利率敏感度。标准非线性压力在原生节点采样后线性插值受压zero，并非连续解析压力的精确表示 | semantic | sweep |
 | A-098 | 无到期存款 | 月度合成模型，首月客户利率锁定；后续initial_rate+beta*(lag后的参考率−initial_reference_rate)，可显式floor/cap。核心/非核心分别按年流失率的(1-p)^ACT365存续，有限terminal_months末返还全额余本；fixed表示固定流失率但仍传导利率，dynamic可按参考−客户利差扩大调升流失，不称行为已校准 | semantic | default |
 | A-099 | 经营续作 | 以估值日当前计息本金为产品目标，未调整应计结束时按退出本金立即等额新增；支付顺延产生资产借款/负债余资出借桥接利息，分别显式利率。未来新业务独立投影、递归还本续作至12月窗口；初始已停止计息待付本金不纳入目标；续作/桥接只进经营NII，不改现有账簿EVE | semantic | default |
 | A-100 | 提前退出 | 贷款CPR/存款提前支取率按实际期间转为退出比例，先计划还本、再对剩余本金退出；利息基于期初余额。提前支取部分可用约定withdrawal_rate重算当期利息；未来计划按剩余本金清尾差，模型参数非统计校准 | semantic | default |
 | A-101 | 公开人民币数据 | 显式获取CFETS LPR历史和FR007收盘par响应，官方响应每类合并在一个规范原始输入；校验业务码、日期、字段、单位、分页。FR007 par经过明确模型bootstrap，不称官方zero；仅本地研究，不自动发布原始数据。历史变化用于固定账簿压力，不称收益回测 | semantic | default |
-| A-102 | 工具与对冲 | 本币100万面值；债券配显式浮息融资腿，融资本金由基准PV固定；swap正头寸收固定付浮动、只交换利息，首期fixing及基准票息锁定。模型工具非实际FR007执行报价。复用约束求解器，以正资产PV归一化；成本单列非利息支出；比较none/parallel/key_rate及归一化EVE–NII权重网格，未参与求解压力完整重估 | semantic | default |
+| A-102 | 工具与对冲 | 本币100万面值；债券配显式浮息融资腿，融资本金由基准PV固定；swap正头寸收固定付浮动、只交换利息，首期fixing及基准票息锁定。模型工具非实际FR007执行报价。复用约束求解器，正资产PV仅归一化交易成本；联合风险分别除以max(未对冲EVE或NII关键期限风险L2范数,1本币/bp)，再按sqrt(weight)和sqrt(1−weight)拼接。成本单列非利息支出；比较none/parallel/key_rate及EVE–NII权重网格，未参与求解压力完整重估 | semantic | sweep |
 | A-103 | 输入及审阅 | 数据输入路径和SHA进入任务，执行从同一读取bytes校验与解析；配置独立，规范结果仍SQLite。审阅复用唯一SILENT_ASSUMPTION_SWEEP.json的ALM章节，same-family/provisional，不复制正文到其他记录 | interface | default |
+| A-104 | FR007模型标定 | CN_IB T+1起息，1M到期付、其余季度固定端，ModifiedFollowing调整边界/支付，ACT365F；qΣαD=D起息−D到期，连续zero线性插值、brentq求节点；1日zero=首月zero+显式spread并联立首报价。浮动端望远镜模型不逐笔复刻首次fixing/每周reset，不称官方zero或可执行swap；历史zero变化投影至共同覆盖网格 | semantic | default |
+| A-105 | 退出与新业务定价细节 | 提前退出只对估值日后的剩余期间估计，不反推历史余额；等额本金保持原计划金额并以余额封顶。固定续作复制原完整期限/结构，使用贴现曲线按票息0/1的PV差求发行日par票息，再加每产品显式renewal_spread；不截断12个月后的定价现金流。新NMD批次重启存续期，期初客户/参考率按发行时模型给定，非客户已观测值 | semantic | default |
+| A-106 | 新批次与对冲资金 | 新NMD按发行时即时参考利率代入beta目标并夹floor/cap，不继承旧批次lag积压；新批次首月锁息、存续年龄/核心占比及参考锚重置。续作起息在月底则新日程保留月底，否则保留起息日号。对冲候选swap必须基准近par，非par独立估值可用但不进入无upfront融资的优化；交易费用单列非利息支出 | semantic | default |
+| A-107 | LPR历史绑定 | 有官方输入时选reset日当天或之前最近发布的LPR，缺失fixing自动补入，显式fixing与发布值冲突则拒绝。采用日期级、同日发布可用于同日reset的假设，不表示日内发布时点；无market_data时仍要求用户显式历史fixing | semantic | sweep |
+| A-108 | NMD参考率及历史 | curve参考率为各月窗简单ACT365F远期，与客户合同ACT360/365F分母独立；估值日前lag引用统一initial_reference_rate；未配置behavior_mode时基准为dynamic，各模式风险相对自身基准 | semantic | sweep |
+| A-109 | 浮息续作 | 浮息产品复制原始完整期限、还本方式、reset/payment频率及原spread；首期以发行日投影远期或显式指数路径预测。renewal_spreads仅覆盖固定产品，浮息原spread用于未来新业务 | semantic | sweep |
+| A-110 | 自定义情景接口 | scenarios可选target=discount/projection/joint，默认joint；分别仅冲击指定曲线，未来指数路径与已知fixing保持固定。自定义线性冲击锚点并入覆盖内曲线网格，避免粗节点丢失拐点；shock_bps仍为原生贴现节点上的形状元数据 | interface | sweep |
+| A-111 | 行为敏感性展示 | behavior_sensitivity独立于balance_sheet启用并展示；没有经营续作时仍显示runoff比较，不隐藏已有敏感性结果 | interface | sweep |
 
 ## 信用风险 CR0–CR3 实现假设（ASK=never）
 
@@ -167,3 +175,59 @@ A-045的零息风险仍保留，新增报价风险使用独立字段；A-039的�
 | CR-A07 | 合成时间目标 | 预测(t,t+h]内、结清前事件；事件与结清分别终止，未知退出/缺月/观察不足为censored；available_at约束特征，label_available_at约束训练，贷款身份可显式隔离 | semantic | default |
 | CR-A08 | 工件与任务 | 复用results.sqlite与固定注册；完整Pipeline+校准器按内容保存工件，先完整写入校验再有效租约提交引用；逐条评分仅在任务结果保存一次；pickle仅加载本机自建且hash校验的工件 | interface | default |
 | CR-A09 | 并行开发与记录 | 保留ALM修改，不自动提交混合工作区；证据追加既有规范记录，独立审阅使用工作区diff及文件清单，same-family/provisional | interface | default |
+| CR-A10 | 编码与校准实现 | 两模型均使用训练拟合的数值median填充+StandardScaler，类别OneHotEncoder(handle_unknown=ignore,dense)；未知类全零编码并单列诊断。sigmoid使用FrozenEstimator冻结基础Pipeline，仅在calibration拟合 | semantic | default |
+| CR-A11 | 解释预算 | tune固定种子最多1000行、置换重复3次，以Brier评分；固定线程上限1，记录实际样本与参数，不从test提取解释以选择特征 | semantic | default |
+| CR-A12 | 监控阈值 | 训练数值十分位切点固定，PSI概率以epsilon=1e-6平滑归一，缺失独立箱；类别TV含缺失。PSI>=0.2、TV>=0.1、缺失率增>=0.05，未知类或范围外出现即提示；只是诊断规则 | semantic | default |
+| CR-A13 | 时间冲突与可得时点 | 月为YYYY-MM、可得日期为YYYY-MM-DD；同月事件和提前结清冲突报错；t已有事件/退出排除；窗口前序缺月优先删失。事件/结清可在报告可得时确定，完整负例需观察至窗口末且报告已可得 | semantic | default |
+| CR-A14 | 分组划分算法细节 | 标签组成分层指纯0、混合0/1、纯1三层；每层hash排序后由固定种子打乱，逐组分配到目标人数剩余缺口最大的集合，并列train/tune/calibration/test顺序 | semantic | sweep |
+| CR-A15 | 置换解释对象 | tune置换重要性评价选中家族的未校准基础Pipeline，以Brier增加表示；不是部署校准流程的解释 | semantic | sweep |
+| CR-A16 | 预测监控分箱 | 预测概率固定0.1至0.9等宽切点，与数值特征训练十分位及evaluation.bins独立 | semantic | sweep |
+| CR-A17 | 模拟压力幅度 | missing/category影响输入前ceil(20%行数)，分别令X1缺失/X3=999；shift对所有X12加1,000,000 NTD。前两种压力依赖输入行序，均为人为场景 | semantic | sweep |
+| CR-A18 | 时间划分边界 | train/calibration/test必需、tune可选，默认贷款身份隔离；开发截止严格早于下一集合最早观察月末，没有额外固定月份间隔 | semantic | sweep |
+| CR-A19 | 评分输入边界 | CSV仅ID、23特征和可选Y，Y若存在仍须合法完整二元；类别缺失拒绝评分及依赖评分的监控任务，数值缺失可填充。未知类诊断在credit-monitor，credit-score只输出概率。无效输入明确失败而不产生评分 | interface | sweep |
+| CR-A20 | 默认模型来源 | 未指定model-job时选择整个DB最新成功credit_train，跨study/真实或合成来源；精确研究需显式model-job，UI显示模型与来源身份，不将默认选择视为效果最优 | interface | sweep |
+
+## 信用风险 CR4–CR7（ASK=never）
+
+| ID | 未确定事项 | 采用的规则 | Class | Source |
+|---|---|---|---|---|
+| CR-A21 | 启用范围 | 以study_id/purpose绑定启用模型，purpose默认behavior_pd；未启用时默认评分明确失败，显式model-job保留实验入口。训练成功只产生候选，不切换启用模型；替代CR-A20默认latest行为 | interface | default |
+| CR-A22 | 切换/回滚 | SQLite同一事务更新启用引用及事件历史；要求非空原因、成功训练、研究匹配、工件完整可加载。回滚显式指定曾在同一范围启用的模型；代数可防止基于过期状态切换；无自动效果审批 | semantic | default |
+| CR-A23 | 评分时间 | 评分可选显式as-of日期，期限固定1日历月，月末截断；不从运行时钟伪造历史观察日期。延迟评价要求含日期的新评分；旧结果仍可查看但不能推断评价时间。分群字段X2/X3/X4随预测保存 | interface | default |
+| CR-A24 | 延迟标签契约 | 标签CSV列ID,observation_date,horizon_months,Y,label_available_at；完整二元标签，唯一ID/日期/期限键，日期ISO，重复键拒绝。按评分批次关联，明确统计无匹配、未回流和未成熟；到达时间不得早于窗口终点，整个预测期限结束后方可评价 | semantic | default |
+| CR-A25 | 批次评价 | 仅截至评价日已成熟且标签已到达记录计算既有指标/分群；报告回流覆盖率及选择偏差限制，不把缺失标签作0。模拟复核容量10%，按概率降序/ID升序决胜，成本比1/5/10与原有规则一致，不能据此断言干预收益 | semantic | default |
+| CR-A26 | 稳定性研究 | 首先排除原协议test全部组；只在剩余开发数据上按1731/1732/1733重新作分组train/tune/calibration/development-validation；比较常数/LR/HGB及原始/sigmoid概率，汇总均值/标准差/范围而非独立试验置信区间。不自动改主模型/校准、不能挑最好种子；原测试结果保持冻结 | semantic | default |
+| CR-A27 | 特征敏感性 | 稳定性中比较全部23特征与剔除X2/X3/X4，类别处理仍遵循原协议；这是模型依赖敏感性，不能作为公平性或因果证明 | semantic | default |
+| CR-A28 | 持久化与兼容 | 新任务复用共用队列/租约/输入身份与SQLite，不复制评分正文到评价输入；加载本地模型要求Python主次版本与sklearn/numpy精确版本匹配，既有缺版本工件明确失败，不绕过兼容约束 | interface | default |
+| CR-A29 | 运行边界 | 测量本机批次耗时、RSS及正确性并记录上下文，不承诺外推吞吐；独立临时安装验收不留分发副本。已有CI扩充离线信用闭环；无远程CI执行时如实披露 | semantic | default |
+| CR-A30 | 稳定性配对与汇总 | 两特征方案共用原23特征指纹划分，剔除特征后不重新分组；报告开发验证描述结果，不选择新模型/校准。汇总仅统计可计算值和有效次数，不足2次时样本标准差为null | semantic | default |
+| CR-A31 | 安装与目录 | CLI默认路径以文档规定的fixed-income-risk工作目录解析；训练支持显式artifact-dir，独立安装可指定所有输入/输出目录；不根据site-packages位置推断项目数据路径 | interface | default |
+| CR-A32 | 启用代数与幂等 | 空范围generation=0，同模型重复启用不增历史但仍检查expected_generation；候选/启用/退役状态相对查询的study/purpose范围；启用校验工件研究、配置及家族与训练结果一致 | interface | default |
+| CR-A33 | 页面只读 | 信用页面以SQLite mode=ro/query_only读取既有任务/启用表；缺库不创建，刷新不执行JobStore建表。各任务保留来源身份，最新训练为候选评价而非启用状态 | interface | default |
+| CR-A34 | 合成标签回放输入 | 唯一data/synthetic/delayed_labels.csv从UCI只投影ID/Y，观察日2005-09-30；ID<=15000设2005-10-31到达，其余2005-11-05。这是静态真实标签+虚构到达日，显式synthetic，不支持真实跨期。源码变化重提任务，原输入与测试结果不覆盖 | semantic | default |
+| CR-A35 | 评价分群编码 | 分群X2/X3/X4继承评分的有符号整数类别契约，未知负值也保留；不放宽概率范围或允许缺失类别。修复首轮审阅发现的入口不一致 | interface | sweep |
+
+## ALM 研究交付完善（ASK=never）
+
+| ID | 未确定事项 | 本轮选择 | Class | Source |
+|---|---|---|---|---|
+| ALD-A01 | 范围与数据 | 完成用户授权的交付、研究、导入/复算、产品核验、行为验证、比较和规模测试；用户确认无客户数据，合成观测只验证参数恢复与时间机制，不声称真实校准 | semantic | user |
+| ALD-A02 | 历史输入存储 | 唯一inputs.sqlite按输入内容SHA去重保存实际读取的官方响应bytes及来源；新请求切换当前引用，不覆盖历史内容。现有JSON原样导入校验后迁移为该存储，不同时保留原文件副本。旧payload的路径/SHA可按同目录规范存储找回同一bytes；缺失或不匹配明确失败 | interface | default |
+| ALD-A03 | 合同批量输入 | CSV一行一个合同，decimal利率、正本金、ISO日期，固定字段及已知fixing JSON单元；合同名唯一，仍复用ALM严格校验。显式资产/负债控制本金与导入总额核对；不把导入前余额自动解释为总账或当前计息余额 | semantic | default |
+| ALD-A04 | 行为观察契约 | product/month(YYYY-MM)/reference_rate/reference_available_at/customer_rate/opening_balance/new_money/runoff/closing_balance/available_at。月为月初至下月初，参考率月初可得；退出来自期初本金、新入金期末加入；opening+new_money−runoff=closing，月连续、前后余额衔接。记录可得日>=月末，as_of>=所用完整月记录可得日 | semantic | default |
+| ALD-A05 | 行为拟合与验证 | 截止显式月末train_end前且已可得记录训练；lag候选0..3在共同训练月份比较（warmup取拟合及预设敏感性lag最大值），截距与beta最小二乘，beta约束[0,1]，训练MSE最小，差值1e−18内视为并列并取较小lag；中心化参考率平方和<=1e−16按数值平坦处理并标beta不可识别，只用均值。参数冻结后验证最后12月，参考率为当时可得条件输入，非利率预测；基线为训练均值及月初当时最近可得客户利率，误差bp计 | semantic | default |
+| ALD-A06 | 流失可识别性 | 只估余额加权ACT365暴露常数hazard：−Σopening*log(1−runoff/opening)/Σopening*dt；预测给定期初余额的一期流失。拒绝非正期初余额及runoff>=opening终止批次；聚合观察不识别核心/非核心或利差响应；流失金额与比例误差分别报告 | semantic | default |
+| ALD-A07 | 合成行为验收 | 固定seed1729、60个月、两产品、不同beta/lag及固定流失、少量利率噪声、守恒入金；真值仅生成/验收使用，不进入拟合。验证最后12月；预设参数敏感性只诊断不回选；不产生重复CSV/报告 | semantic | default |
+| ALD-A08 | 固定交付 | 交付版本只指验收过的源码树；共享工作区独立信用修改保留。Git提交/本地标签固定代码，临时干净检出仅验证后清理，不增加文档/结果副本；不自动远程发布 | interface | default |
+| ALD-A09 | 研究总体与日期 | 每观察日重新构造同一合成结构，非纵向银行余额：资产800万、定存600万、NMD150万；长固定占比0.8/60月、浮息占比0.8/60月、短资产固定占比0.8/24月三结构×NMD beta0.1/0.8、lag2。开发日期2026-10-23/10-28/11-02；评价日期2026-11-06/11-11/11-16。首次研究执行前因公开历史可得性修订，冻结后不因结果改动 | semantic | default |
+| ALD-A10 | 研究输入与压力 | 每期使用当日官方FR007模型曲线与当时最近LPR发布；curve首期fixing由当时3月远期给定并标合成，LPR未来平坦为假设。只用截至当日最近至多11个市场观察生成10个相邻变化压力，至少2个；标准/基差/历史分组报告RMS、极端损失和绝对变化，不混合平均、不称交易回测 | semantic | default |
+| ALD-A11 | 研究方案选择 | 同预算成本比较none/parallel/key_rate与联合权重[0,0.5,1]；仅开发样本按标准6情景的0.5*(EVE_RMS/max(none_EVE_RMS,1)+NII_RMS/max(none_NII_RMS,1))+cost/正资产PV均值选择单一全局权重，并列较小权重。后期评价冻结选择，透明报告全部预设网格；tradeoff_fraction=0.01以EVE RMS至少减少1%且NII RMS至少增加1%标记权衡（分母最低1本币），同时给原始变化。6日合成横截面不作统计显著性主张，无事后重选 | semantic | default |
+| ALD-A12 | ALM规模协议 | seed1729、合同数10/30/100加max(1,n//10)NMD，异质方向/息型/本金/12至60月期限/1至6月频率与退出参数。测完整ALM（续作、1动态风险模式、3工具、三基线和联合[0,.5,1]、4曲线压力）；预热1、重复3，准备/计算/JSON耗时及输出大小分列、独立子进程峰值RSS；先验恒等式/独立固定债探针/重复确定性，不宣称无参照的加速比 | semantic | default |
+| ALD-A13 | FR007实际合同约定 | 采用CFETS互换通标准产品CN_IB、T+1、双方ACT365F、ModifiedFollowing实际边界/支付；1月到期付、其他季度，每期7日历天重置且尾端可短，fixing为重置日前营业日。收盘估值，fixing<=as_of须显式给且压力锁定；浮息为N*(连乘(1+r_i*d_i/365)−1)，无本金交换、标准spread0 | semantic | default |
+| ALD-A14 | FR007投影及参照 | 未来参考率按fixing后一营业日起、7日后ModifiedFollowing到期的简单曲线远期，子期应计仍按实际天数；此投影是模型假设。独立QuantLib MultipleResetsCoupon/CompoundingMultipleResetsPricer及DiscountingSwapEngine核验；逐par扰动重新bootstrap并估值，短端显式锚定、已知首fixing固定。实际合约规则与合成示例合同/假设fixing分别标识，不冒称真实成交 | semantic | default |
+| ALD-A15 | FR007应计与支持区间 | 存量标准合同报告NPV及截至as_of已发生复利累计应计，非全期预测票息按比例分摊；研究净值=NPV−signed accrued，独立参照截短QuantLib coupon。报价风险正号为上升1bp损失，中心全标定并半步核验；末zero只持平延伸至该标准周指数所需最远到期日，边界显式报告，不无限外推 | semantic | default |
+| ALD-A16 | 实际周重置曲线标定 | 全7日期限参考可能越过当前报价支付尾端，采用全部标准期限zero节点联立least_squares标定，固定显式短端、有限末端zero延伸；逐报价反算阈值1e-6 bp，报告求解状态及最大误差，不用错误的逐节点冻结法 | semantic | default |
+| ALD-A17 | 官方首fixing证据 | FR007示例估值日2026-11-16官方FrrHis响应的FR007=1.4200%即0.0142，区别FDR007；原始响应与请求保存在统一输入存储，合同仍是假设持仓。日期/百分数及指数名均核验后使用，配置与官方小数利率的绝对一致性容限1e−12，不以par报价替代fixing | semantic | default |
+| ALD-A18 | 重复获取去重与比较 | 相同CFETS解析观察及请求URL/方法忽略获取时间重复时复用最早已留存原bytes/SHA；旧任务迁移必须保留原SHA。比较页跨币种/跨日期只并列、不计算混合总额或时间损益；同日期币种行为模式可给相对首任务的横截面差值 | semantic | default |
+| ALD-A19 | 数据入口与基准锚 | 批量合同和行为观测的规范任务保存解析后的输入或内容绑定；FR007源为官方FrrHis，解析FR007列，原文保留于输入库。FR007标定short_rate=0.0142为显式1日连续zero假设，虽与首7日fixing数值相同，不称1日市场报价 | semantic | default |
+| ALD-A20 | 历史可得性修订 | 首次研究前探测：官方全年请求提示仅一月历史，2025-02半月请求为空，2026-11有数据。因此以2026-10-19至11-16可得窗口替代最初拟议2025–2026六日；旧拟议日期未产生研究结果。研究接口仍支持外部依法取得的长历史，当前实证限短窗口，不声称覆盖利率周期 | semantic | default |

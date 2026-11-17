@@ -21,7 +21,10 @@ from pathlib import Path
 
 from . import __version__
 
-TASKS = ("auctions", "lifecycle", "alm", "dated_benchmark", "dated_analysis")
+TASKS = ("auctions", "lifecycle", "alm", "dated_benchmark", "dated_analysis",
+         "alm_study", "alm_behavior_validation", "alm_fr007", "alm_benchmark", "alm_import",
+         "credit_audit", "credit_train", "credit_score", "credit_monitor", "credit_temporal",
+         "credit_evaluate", "credit_stability", "credit_benchmark")
 
 
 def canonical(value) -> str:
@@ -37,8 +40,8 @@ def code_identity() -> str:
     """Content identity works for clean archives and uncommitted local development."""
     package = Path(__file__).resolve().parent
     parts = [__version__, sorted((d.metadata["Name"], d.version) for d in distributions())]
-    for path in sorted(package.glob("*.py")):
-        parts += [path.name, digest(path.read_bytes())]
+    for path in sorted(package.rglob("*.py")):
+        parts += [path.relative_to(package).as_posix(), digest(path.read_bytes())]
     lock = package.parents[1] / "uv.lock"
     if lock.exists():
         parts += ["uv.lock", digest(lock.read_bytes())]
@@ -51,7 +54,22 @@ def validate_payload(task: str, payload: dict) -> None:
         raise ValueError(f"task must be one of {TASKS}")
     if not isinstance(payload, dict):
         raise ValueError("payload must be an object")
+    if task.startswith("alm_"):
+        from .alm_commands import validate_payload as validate_alm_payload
+
+        validate_alm_payload(task, payload)
+        canonical(payload)
+        return
+    if task.startswith("credit_"):
+        from .credit.commands import validate_payload as validate_credit_payload
+
+        validate_credit_payload(task, payload)
+        canonical(payload)
+        return
     expected = {"data_path", "sha256"} if task == "auctions" else {"config"}
+    has_market = task == "alm" and isinstance(payload.get("config"), dict) and "market_data" in payload["config"]
+    if has_market:
+        expected.add("market_input")
     if set(payload) != expected:
         raise ValueError(f"{task} payload requires exactly {sorted(expected)}")
     if task == "auctions":
@@ -62,6 +80,13 @@ def validate_payload(task: str, payload: dict) -> None:
             raise ValueError("auction task requires a path and SHA256")
     elif not isinstance(payload["config"], dict):
         raise ValueError("config must be an object")
+    if has_market:
+        source = payload["market_input"]
+        if (not isinstance(source, dict) or set(source) != {"data_path", "sha256"}
+                or not isinstance(source["data_path"], str) or not source["data_path"]
+                or not isinstance(source["sha256"], str) or len(source["sha256"]) != 64
+                or any(c not in "0123456789abcdef" for c in source["sha256"])):
+            raise ValueError("ALM market input requires a path and SHA256")
     canonical(payload)
 
 
@@ -320,6 +345,14 @@ def _duration(value):
 def execute_task(task: str, payload: dict) -> dict:
     """Explicit registry; no shell, eval, plugin loading or network fallback."""
     validate_payload(task, payload)
+    if task.startswith("alm_"):
+        from .alm_commands import execute
+
+        return execute(task, payload)
+    if task.startswith("credit_"):
+        from .credit.commands import execute_credit
+
+        return execute_credit(task, payload)
     if task == "auctions":
         from .auctions import analyze_auctions
 
@@ -334,6 +367,21 @@ def execute_task(task: str, payload: dict) -> dict:
     if task == "alm":
         from .alm import analyze_alm
 
+        if "market_input" in payload:
+            from .alm_market import load_cny_market
+
+            source = payload["market_input"]
+            if source["data_path"].endswith(".sqlite") or not Path(source["data_path"]).exists():
+                from .alm_inputs import read_bound_input
+
+                raw = read_bound_input(source)
+            else:
+                raw = Path(source["data_path"]).read_bytes()
+            if digest(raw) != source["sha256"]:
+                raise ValueError("ALM market source SHA256 changed since submission")
+            result = analyze_alm(payload["config"], market=load_cny_market(raw))
+            result["provenance"]["raw_path"] = source["data_path"]
+            return result
         return analyze_alm(payload["config"])
     if task == "dated_benchmark":
         from .dated_benchmark import run_dated_benchmark

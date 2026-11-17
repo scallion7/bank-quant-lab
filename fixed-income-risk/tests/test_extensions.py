@@ -115,7 +115,7 @@ def _database_state(store):
     return store.list_jobs(), counts, heads
 
 
-def test_nine_tabs_show_ledger_and_alm_metrics_tables_and_charts_from_same_results(
+def test_tabs_show_ledger_and_alm_metrics_tables_and_charts_from_same_results(
     populated_store, tmp_path, monkeypatch
 ):
     store, results, _ = populated_store
@@ -125,7 +125,7 @@ def test_nine_tabs_show_ledger_and_alm_metrics_tables_and_charts_from_same_resul
     assert not application.error
     assert [tab.label for tab in application.tabs] == [
         "组合概览", "压力与对冲", "来源与口径", "保留历史研究", "日期化估值",
-        "实券复核", "跨日账簿", "资产负债管理", "任务与性能",
+        "实券复核", "跨日账簿", "资产负债管理", "任务与性能", "信用风险",
     ]
     lifecycle = _tab(application, "跨日账簿")
     expected = results["lifecycle"]

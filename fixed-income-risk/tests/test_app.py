@@ -122,7 +122,7 @@ def test_default_app_runs_offline_from_unrelated_working_directory(tmp_path, mon
     assert any("synthetic" in message.value for message in application.info)
     assert [tab.label for tab in application.tabs] == [
         "组合概览", "压力与对冲", "来源与口径", "保留历史研究", "日期化估值",
-        "实券复核", "跨日账簿", "资产负债管理", "任务与性能"
+        "实券复核", "跨日账簿", "资产负债管理", "任务与性能", "信用风险"
     ]
     assert len(tab(application, "组合概览").get("plotly_chart")) == 2
     assert len(tab(application, "压力与对冲").get("plotly_chart")) == 1

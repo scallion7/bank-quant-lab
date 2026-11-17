@@ -1,56 +1,128 @@
 # 资产负债管理与利率风险
 
-状态：1.1.0 已实现合成银行账簿计量，可从共享 CLI 运行。
+共享 `bank_risk` 包提供合同与行为现金流、EVE/NII风险、经营续作和对冲，并接通专题研究、行为参数时间验证、标准FR007独立核验、输入留存/复算及规模测试。ALM账簿结果使用schema 2，页面保留旧结果读取能力；新增任务各自声明结果schema。开发范围和技术选择统一见[研究文档第6节](../docs/TOPIC_RESEARCH.md#6-后续深化c-资产负债与利率风险沙盒)，实际验收见[开发记录](../fixed-income-risk/implement-stage/BUILD_NOTE.md)。
 
-本项目回答同一组存贷款在利率变化下，资产负债经济价值与未来利息收入如何变化、风险分别集中在哪些重定价和本金到期区间。完整选题背景保留在 [研究文档](../docs/TOPIC_RESEARCH.md#6-后续深化c-资产负债与利率风险沙盒)；当前输入唯一维护在 [configs/book.json](configs/book.json)。
+## 账簿与验证入口
 
-## 已实现的业务场景
+| 配置 | 输入与用途 |
+|---|---|
+| [book.json](configs/book.json) | 原有四个合成 USD 固定/浮息存贷款池；离线运行，解释合同计量、月度 runoff NII 和期限缺口 |
+| [cny_book.json](configs/cny_book.json) | 合成 CNY 贷款、定存、浮息融资与活期存款；显式接入官方 FR007 par 和已发布 LPR，叠加人工未来指数、行为、续作及对冲假设 |
+| [study.json](configs/study.json) | 冻结日期、账簿结构、beta与对冲候选，比较EVE改善与NII恶化的条件；开发与评价日期分离 |
+| [behavior_validation.json](configs/behavior_validation.json) | 合成月度观测的参数恢复与时间验证；同一接口可读取满足契约的本地CSV |
+| [fr007_contract.json](configs/fr007_contract.json) | 标准FR007合同规则上的假设持仓；真实首fixing及par输入、逐周复利、QuantLib参照和报价风险 |
+| [benchmark.json](configs/benchmark.json) | 预先声明的完整ALM计算规模、重复次数和内存测量协议 |
 
-默认配置包含四个 USD 合同池，均为明确的合成输入：
+这些配置分别定义账簿或独立验证任务，不是同一结果的版本副本。人民币合同和客户行为仍是合成输入；公开利率不等于真实银行持仓或客户数据。
 
-| 合同池 | 账簿方向 | 利率与本金结构 | 分析内容 |
-|---|---|---|---|
-| Fixed-loan-pool | 资产 | 固定利率、到期还本 | 长期固定现金流的经济价值风险 |
-| Floating-amortizing-loans | 资产 | 季度浮息、等额本金 | 余额递减与未来重定价对收入的共同影响 |
-| Fixed-term-deposits | 负债 | 固定利率、到期还本 | 短期资金来源与资产期限错配 |
-| Floating-term-deposits | 负债 | 季度浮息、到期还本 | 浮息融资成本与资产收益的错配 |
+## 运行与结果
 
-合同支持规则月数期间、固定/浮动利率、到期还本/等额本金。当前曲线与 fixing 均由配置明确给出，未使用真实银行客户、存款行为或经营数据。
-
-## 计算口径
-
-**EVE** 为资产未来支付的现值减去负债未来支付的现值。估值在营业日收盘进行，支付日严格晚于估值日的现金流才进入 PV；当日支付已完成。合同利息按未调整期间的 ACT/365 计算，支付按 Federal Reserve 日历 Following 顺延，顺延不增加利息。
-
-**12个月 NII** 为估值日至下一周年窗口内的利息应计收入减利息应计支出。窗口只覆盖一部分计息期时按实际重叠天数计入，不能把整个到账票息都算作该窗口的收入。采用 runoff 余额假设：合同自然摊还或到期，无新业务、续作、本金再投资，也不混入固收生命周期现金账户的融资利息。
-
-浮息在期初确定本期利率。已经开始的期间必须提供对应日期的已知 fixing，在所有压力下保持不变；未来期间用同一零息曲线的简单远期利率加 spread 投影，不用当前曲线倒推历史 fixing。等额本金的每期利息基于该期期初余额计算。这里的单曲线与 ACT/365 假设不同于国债的 ICMA 票息约定。
-
-结果同时展示两种缺口：重定价桶反映尚存本金下一次利率确定时点，本金期限桶反映实际本金支付日。当前期结束、因假期顺延待支付的本金不会被当作下一期重新定价的余额。桶边界按估值日后 3个月、12个月、3年、5年划分，含右端点。
-
-压力包括零息曲线平行 ±100bp，以及沿期限轴从 −50bp 到 +50bp 的变陡情景和反向变平情景。各情景重新投影未来浮息并重估 EVE/NII；这些是研究模型情景，不是监管六情景或资本计量。
-
-## 运行与读取结果
-
-复用 [固收子项目](../fixed-income-risk/README.md) 的环境、依赖锁和入口，从该目录运行：
+复用[固收环境](../fixed-income-risk/README.md)，在 `fixed-income-risk` 目录运行：
 
 ```bash
 cd /home/mxc/projects/bank-quant-lab/fixed-income-risk
 uv run --locked bank-risk alm
-uv run --locked bank-risk jobs status
+uv run --locked bank-risk fetch-alm-market --start-date 2026-10-19 --end-date 2026-11-16
+uv run --locked bank-risk fetch-alm-fixings
+uv run --locked bank-risk alm --config ../asset-liability/configs/cny_book.json
+uv run --locked bank-risk alm-fr007
+uv run --locked bank-risk alm-behavior-validation
+uv run --locked bank-risk alm-study
+uv run --locked bank-risk alm-benchmark
+uv run --locked streamlit run app.py
 ```
 
-默认读取 `../asset-liability/configs/book.json`，也可通过 `--config` 显式指定另一组研究输入。`alm` 命令提交并同步执行持久任务，输出任务 `id` 和状态；将下面的 `123` 替换为该次返回的任务 ID，即可读取完整结果：
+首次人民币运行先显式获取数据。上述窗口覆盖专题研究所需日期；单账簿短窗口默认值不足以运行完整研究。当前官方公开接口提示仅提供一个月历史查询，正式案例因此使用2026-10-19至11-16可取得的窗口；较长历史研究需另取得合法归档，不能从该短样本外推跨周期结论。`--lpr-start-date`可另设LPR起始日期。`fetch-alm-fixings`默认获取2026-11-16的FR007参考利率，区别于互换par和FDR007。原始响应保存在唯一输入库 `asset-liability/data/raw/inputs.sqlite`，按内容去重留存，更新当前引用时保留旧任务所需输入；不生成日期快照或报告副本。旧JSON经原字节校验迁入该库后不再同时保留。后续计量可离线；缺日期、fixing冲突或输入身份不符均明确失败，不自动下载或改用合成行情。
+
+`alm` 经持久任务执行并返回 ID。将 `123` 替换为实际 ID：
 
 ```bash
 uv run --locked bank-risk jobs status --job-id 123 --result
 ```
 
-新结果只存入 `fixed-income-risk/reports/results.sqlite`。任务记录输入和软件身份，结果按内容去重；相同身份的输入默认复用任务。读取命令输出到终端，不生成另一份 JSON 报告；`reports/analysis.json` 继续保留固收既有研究结果。
+结果只进入 `fixed-income-risk/reports/results.sqlite`；同输入和代码身份复用任务，终端读取不生成第二份报告。页面“资产负债管理”可选择已保存任务、压力、存款流失模式和对冲方案，并读取研究、参数验证、FR007及规模结果；刷新只读结果。旧 `analysis.json` 保持既有固收研究用途。
 
-## 复用、验证与边界
+输入清单、复算与对照也使用既有入口。以下`123`、`124`需替换为已存在的任务ID：
 
-实际入口是 [bank_risk/alm.py](../fixed-income-risk/src/bank_risk/alm.py) 中的 `analyze_alm(config)`，现金流估值与应计复用 [cashflows.py](../fixed-income-risk/src/bank_risk/cashflows.py)，零息曲线和营业日日历也来自同一包。本目录不另建 Python 包、复制引擎或维护第二套依赖。
+```bash
+uv run --locked bank-risk alm-inputs
+uv run --locked bank-risk alm-replay --job-id 123
+uv run --locked bank-risk alm-compare --job-ids 123 124
+```
 
-[ALM 测试](../fixed-income-risk/tests/test_alm.py) 覆盖匹配资产负债在各情景下抵消、固定现金流解析 PV、浮息已知 fixing 与未来投影、摊还本金、NII 窗口截断、runoff、重定价与本金缺口的区别，以及缺失 fixing、非法日期和曲线覆盖不足。共享现金流另有独立测试；具体验证状态以固收项目验收记录为准。
+复算复用原任务配置与绑定的输入身份，使用当前安装代码执行；代码改变时形成新任务，旧结果保持可读。它不自动切换历史源码或依赖。含市场输入的新增任务可用`--input-sha`选择已留存市场输入。跨币种、跨日期或不同行为模式仅并列展示；同日期/币种/行为模式才给相对首任务的横截面差值，不解释为时间损益。
 
-目前不包含违约、提前还款、期权、活期存款行为、存款利率传导或多曲线投影。该场景能展示合同计量、期限错配和压力机制，不能据此判断真实银行承受能力或宣称满足任何监管实施要求。
+## 批量合同输入
+
+`alm-import`用CSV替换指定账簿配置中的`contracts`，保留曲线、行为和续作设置；仍复用合同严格校验。每行一个唯一合同，必需列为`name,side,notional,start_date,maturity_date,payment_months,principal_profile,rate_type`。其余固定利率、利差、日历、重置频率及提前退出字段按合同类型提供；利率用小数、日期用ISO格式，`historical_fixings`为CSV正确转义的JSON单元，`end_of_month`为`true/false`。字段和逐行错误见 [alm_inputs.py](../fixed-income-risk/src/bank_risk/alm_inputs.py)。
+
+导入必须提供资产和负债的原始合同本金控制数。控制数不包含NMD，不是当前计息余额或总账证明。以下路径和金额是命令格式示例，需替换为实际CSV及控制数；固定续作产品名还须与配置中的`renewal_spreads`一致：
+
+```bash
+uv run --locked bank-risk alm-import --config ../asset-liability/configs/book.json --data-path contracts.csv --asset-control 1000000 --liability-control 800000
+```
+
+解析后的合同和导入审计进入规范任务输入，后续复算不依赖外部CSV仍位于原位置。
+
+## 合同、收入与余额
+
+合同支持资产/负债、固定/浮息、到期还本/等额本金，付息和重定价频率分别配置为 1、3、6、12 个月。规则日程明确月底约定，尚不支持任意 stub。计息选 ACT/365F 或 ACT/360，付款按 US_FED 或 CN_IB 日历 Following 顺延；顺延本身不增加原合同利息。
+
+贴现曲线与投影曲线可分别提供。已发生 reset 使用显式历史 fixing；未来使用投影曲线简单远期或 `index_paths` 中的 LPR 等分段常数预测。未来指数路径与零息曲线分开，曲线压力默认不移动这些路径，指数敏感度单独报告。
+
+- **EVE**：估值日收盘后未付现金流的资产 PV 减负债 PV；当日支付已完成。
+- **Runoff NII**：未来12个日历月的利息应计净额，不包含本金、续作或新业务。12个月窗从估值日各自加月数构造，不逐月递推，不按到账日统计收入。
+- **经营 NII**：在 runoff 之上加入明确的本金补充与桥接利息。两种 NII 同时保留，不混入当前 EVE。
+- **余额与贡献**：分别展示原始、当前计息、停止计息待付、未付本金；逐合同 ΔEVE/ΔNII 与月度路径可对账。
+
+期限桶保持估值日后3个月、12个月、3年、5年，含右端点。到期缺口按本金支付日，重定价缺口按下一 reset；停止计息待付款不再重定价。NMD 的到期桶来自行为本金分布，须与合同到期解释区分。
+
+## 行为与经营假设
+
+`non_maturity_deposits` 明确 beta、lag、利率上下限、核心占比、两类年流失率和终端月份。首月客户利率已知；以后按滞后参考率传导，终端返还全部剩余本金。`fixed` 表示流失率固定但仍按 beta 定价；`dynamic` 可按市场与客户利差扩大增加流失。每种模式相对自己的基准计算压力变化，参数网格用于解释敏感性，不代表模型已校准。
+
+资产 `annual_prepayment` 与负债 `annual_withdrawal` 先按实际剩余期间换算退出比例；先计划还本，再提前退出。定存可用 `withdrawal_interest_rate` 重算提前退出部分的当期利息。历史余额不由当前假设倒推。
+
+`balance_sheet` 开启恒定计息余额投影：在未调整退出日立即等额新增，递归处理窗口内新合同的还本；原支付顺延期间，资产新增用显式借款率桥接，负债提前获得的资金按显式出借率计息。固定新业务按发行日贴现曲线求原完整期限的 par 票息，再加产品 `renewal_spreads`；浮息保留指数和加点。新吸收 NMD 按发行时即时目标利率定价，重置存续年龄和滞后参考锚。完整规则见[假设账本 A-094 起](../fixed-income-risk/implement-stage/ASSUMPTIONS.md)。
+
+## 压力、风险与对冲
+
+`model_v2` 使用固定1日/10年锚点定义扭转，避免曲线端点变化改变情景含义；未指定 `scenario_set` 的旧配置保留 `legacy_v1`。`scenarios` 可给定独立期限与 bp 向量，以及 `target: discount/projection/joint`（默认 joint）。关键期限和自定义线性冲击在覆盖内补入锚点，避免原生曲线网格改变风险归因；标准非线性冲击则明确在原生节点采样后插值。
+
+`risk` 输出贴现、投影、联合关键期限敏感度、独立平移敏感度、指数路径敏感度和完整重估。标准冲击采用 [BIS SRP31 的2026版本](https://www.bis.org/committees/bcbs/basel-framework/standard/srp/31/inforce/2026-01-01/published/2024-07-16)公式：EVE六情景，只有平行上下两种标记为规定NII情景。默认不设置冲击后下限；可显式配置非正下限。该功能是标准冲击函数的研究应用，不是监管标准化现金流计量或中国 G33 报送。
+
+`hedging` 比较不对冲、总体 DV01、关键期限对冲，并给出归一化 EVE/NII 敏感度权重网格。工具为本币100万面值的模型融资债券和收固定付浮动互换：债券融资腿计入 PV 与 NII，互换固定票息及首期 fixing 在压力下锁定；非平价互换不能作为无额外 upfront 融资的对冲候选。共同约束包含总面值、单工具上限、交易费用和正则项。用未参与求解的标准、基差及已获取历史变化压力完整重估，展示成本、约束和风险权衡，不预设复杂方案更优。
+
+## 官方数据与验证边界
+
+[中国货币网](https://www.chinamoney.com.cn/chinese/yhjscjzgz/)提供的FR007曲线输入是固定端par报价。ALM账簿的 `alm_market` 曲线沿用CN_IB T+1、Modified Following、ACT/365F、季度固定端及浮动端望远镜关系；1日短端继承首月zero加显式spread。它是明确的简化曲线，不能称为官方zero。标准FR007逐周现金流和报价风险由下面的独立入口处理，未悄然改变旧账簿研究口径。
+
+原始输入记录请求、业务日期、获取时间和内容身份；历史变化只是固定当前账簿的压力，不是交易收益回测。LPR历史绑定reset当日或之前最近发布值，缺失fixing自动补入、显式冲突拒绝；采用同日发布可供同日reset使用的日期级假设，未建模日内可用时点。未来路径由配置明确给出。输入库保留实际获取过的内容，不补造获取前的历史发布版本；原始数据不随Git发布。
+
+## 标准FR007独立核验
+
+[alm_fr007.py](../fixed-income-risk/src/bank_risk/alm_fr007.py)按照[CFETS标准合约规则](https://www.chinamoney.com.cn/dqs/cm-s-notice-query/fileDownLoad.do?contentId=3144228&mode=open&priority=0)生成实际调整的应计边界：CN_IB T+1、Modified Following、双方ACT/365F，1月到期付、其他按季。每支付期从首日按7个日历日重置，尾段可短；fixing取重置日前营业日，已知fixing明确输入。浮息逐段复利，不交换本金。估值日收盘已支付现金流排除，应计按截至当日已发生的复利累计，不按整季预测票息简单摊分。
+
+该入口使用QuantLib `MultipleResetsCoupon`、复利定价器和互换引擎独立核对现金流、应计与NPV。未来指数仍采用声明的7日Ibor式远期假设。全部报价节点联立标定，逐par报价上下扰动后重新标定并重估，报告报价DV01、独立平移及半步差。示例首fixing来自官方2026-11-16 FR007记录；`short_rate=0.0142`是显式1日zero锚假设，虽与7日fixing数值相同，不称为1日市场报价。合同持仓仍为示例，没有成交、担保品、信用或资本调整。
+
+## 行为参数的时间验证
+
+[alm_calibration.py](../fixed-income-risk/src/bank_risk/alm_calibration.py)提供月度观测契约、训练期拟合、冻结参数后的逐月条件预测和敏感性网格。默认配置生成固定种子的60个月、两类合成产品，训练截至2024年末，2025年12个月用于后期验证；参数真值只用于生成与验收，不进入拟合。它验证流程和参数恢复，不代表真实客户校准。
+
+真实观测可在原配置中将`source`改为`{"kind":"provided_csv","description":"数据来源及分组说明"}`，保留明确的训练截止、估值日和候选范围，再以`--data-path`指定CSV。列必须完整为：
+
+```text
+product,month,reference_rate,reference_available_at,customer_rate,opening_balance,new_money,runoff,closing_balance,available_at
+```
+
+月份必须连续，满足`opening_balance + new_money - runoff = closing_balance`及跨月余额衔接。参考率须月初可得，结果记录须月末及以后可得；迟报信息不能进入当时预测。beta限制在声明区间，lag只在训练期选择，验证期不重新选参数。流失仅拟合单池常数hazard；聚合数据不能识别核心/非核心占比或因果利差反应。输出与训练均值、当时最近可得客户利率等基线比较；这些校准结果不自动覆盖账簿行为配置。
+
+## EVE–NII专题与规模测试
+
+[alm_study.py](../fixed-income-risk/src/bank_risk/alm_study.py)回答：哪些账簿结构和存款beta下，降低EVE压力会同时放大NII压力？[研究配置](configs/study.json)固定三种资产结构、两种beta；开发日期为2026-10-23、10-28、11-02，评价日期为11-06、11-11、11-16，逐日仅使用截至当日的市场输入。每个日期重建同一结构的合成横截面，不是银行余额纵向回放。仅开发样本选一个全局联合权重；后期评价保留该选择，标准、基差、历史压力分组给出RMS、损失和权衡案例。全部候选采用相同预算、费用及行为假设，未来LPR平坦仍是假设；六个日期都来自短期窗口，不作跨利率周期、统计显著性或实际收益声明。
+
+[alm_benchmark.py](../fixed-income-risk/src/bank_risk/alm_benchmark.py)测完整ALM输出，包含现金流/月度、NMD、递归续作、动态风险和对冲。协议预设10/30/100个定期合同及对应NMD批次，先验恒等式和独立固定债探针检查，再预热/重复计时；输入准备、模型计算、JSON序列化分别计时，并用独立进程记录峰值RSS和结果大小。重复输出须一致。该结果描述本机容量，不引用固收旧基准的加速比。
+
+各入口通过 [alm_commands.py](../fixed-income-risk/src/bank_risk/alm_commands.py)复用持久任务、共享现金流、日期曲线与约束求解器。技术原理见[指南第13节](../docs/PROJECT_GUIDE.md#chapter-13)，本轮数据与评价假设见[假设账本ALD系列](../fixed-income-risk/implement-stage/ASSUMPTIONS.md)。实际执行证据集中维护在[开发记录](../fixed-income-risk/implement-stage/BUILD_NOTE.md)，不在多个文档复制整份结果。
+
+本项目没有真实客户行为校准、信用损失、跨币种汇率风险或真实成交回测；人民币监管参数仍需按适用法域和报送版本另行核实。计算验证与规范结果可以支持模型机制解释，不能据此判断某家银行承受能力。
