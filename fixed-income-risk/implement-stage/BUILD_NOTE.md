@@ -5,7 +5,7 @@
 | 阶段 | 功能 | 验收命令 | 类型 | 状态 |
 |---|---|---|---|---|
 | F0 | CLI到规范产物的可运行入口 | `uv run bank-risk analyze` | MUST | 通过 |
-| F1 | 曲线、现金流、估值、敏感度与情景 | `uv run pytest tests/test_core.py` | MUST | 待开始 |
+| F1 | 曲线、现金流、估值、敏感度与情景 | `uv run pytest tests/test_core.py` | MUST | 通过 |
 | F2 | GSW下载/读取与真实数据分析 | `uv run pytest tests/test_data.py tests/test_pipeline.py` | MUST | 待开始 |
 | F3 | 同约束下的三种对冲对照 | `uv run pytest tests/test_hedging.py` | MUST | 待开始 |
 | F4 | 本地交互演示与整体复现 | `uv run --locked pytest` | MUST | 待开始 |
@@ -17,6 +17,8 @@
 - F0：`uv sync`、`uv run --locked bank-risk analyze` 均exit 0；入口写入 `reports/analysis.json`，明确为spine_only且没有估值数字。安装与环境仅作用于当前子项目。
 
 - Git 未设置用户身份，首次提交未成功；后续仅在本次提交命令使用明确的 Codex agent 身份，不修改用户全局或仓库身份配置。
+
+- F1：`uv run --locked pytest tests/test_core.py` 34项通过；CLI真实计算完成且F0占位已移除。包括解析定价、负利率、敏感度汇总与QuantLib现金流参照；未据此宣称市场准确度。
 
 ## 后续阶段
 
