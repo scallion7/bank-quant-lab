@@ -136,3 +136,17 @@ Base d988f3d；ASK=never、effort=balanced、assurance=draft；5个MUST阶段、
 ### 首版后的独立开发
 
 ALM、信用风险、国内实券接入按既有研究入口推进；不作为本轮固收首版的隐含完成内容。
+
+## 展示增强版执行（基线 ac7282c）
+
+本轮用户授权补齐五项差距；ALM现纳入实现，信用风险仍独立。balanced / draft；假设A-064–082在实现前声明，沿用唯一文档与产物。
+
+| 阶段 | 功能 | 验收命令 | 状态 |
+|---|---|---|---|
+| C0 | 任务执行入口到唯一SQLite结果、旧报告并发保护 | `uv run --locked pytest tests/test_jobs.py::test_spine_runs_existing_dated_calculation_to_one_durable_result tests/test_pipeline.py` | 通过：14项 |
+| C1 | 实券复核、共享现金流、日期批量定价 | `uv run --locked pytest tests/test_auctions.py tests/test_cashflows.py tests/test_compiled.py` | 实现中 |
+| C2 | 跨日现金账簿与资产负债模型 | `uv run --locked pytest tests/test_lifecycle.py tests/test_alm.py` | 实现中 |
+| C3 | 可靠任务、日期性能、CLI与界面 | `uv run --locked pytest` | 实现中 |
+| C4 | 正式结果、独立审阅、干净环境与文档 | `uv run --locked ruff check src tests app.py` | 待验收 |
+
+C0已用实际日期估值跑通 submit→spawn进程→事务结果提交→只读结果；临时DB由测试清理。原JSON写入改为稳定目录inode锁，覆盖读取/合并/替换，保留独立未知章节，fsync文件与目录。当前Ruff通过；不将这一纵向检查等同于全部故障恢复验收。

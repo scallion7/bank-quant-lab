@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import copy
+import fcntl
 import json
 import os
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -87,26 +89,20 @@ def write_report(report: dict, path: Path | str) -> None:
     # Validate new content before touching or even interpreting an old report.
     json.dumps(report, allow_nan=False)
     path = Path(path)
-    output = copy.deepcopy(report)
-    if path.exists():
-        previous = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(previous, dict):
-            raise ValueError("existing canonical report must be a JSON object")
-        for key in ("historical_study", "benchmark", "dated_bonds"):
-            if key in previous and key not in output:
-                output[key] = previous[key]
-    _atomic_report(output, path)
+    with _report_lock(path):
+        output = _read_report(path)
+        output.update(copy.deepcopy(report))
+        _atomic_report(output, path)
 
 
 def write_research_report(study: dict, benchmark: dict, path: Path | str, snapshot: dict) -> None:
     """Update only study sections, retaining any existing independently sourced snapshot."""
     path = Path(path)
-    output = json.loads(path.read_text(encoding="utf-8")) if path.exists() else copy.deepcopy(snapshot)
-    if not isinstance(output, dict):
-        raise ValueError("existing canonical report must be a JSON object")
-    check_study_protocol(output, study["study_id"], study["protocol_sha256"])
-    output.update(historical_study=study, benchmark=benchmark)
-    _atomic_report(output, path)
+    with _report_lock(path):
+        output = _read_report(path) if path.exists() else copy.deepcopy(snapshot)
+        check_study_protocol(output, study["study_id"], study["protocol_sha256"])
+        output.update(historical_study=study, benchmark=benchmark)
+        _atomic_report(output, path)
 
 
 def check_study_protocol(report: dict, study_id: str, protocol_sha256: str) -> None:
@@ -124,12 +120,41 @@ def check_study_protocol(report: dict, study_id: str, protocol_sha256: str) -> N
 
 def write_dated_report(section: dict, path: Path | str) -> None:
     """Update the dated bond section without changing independent research or snapshots."""
-    path = Path(path)
-    output = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"schema_version": 1}
+    write_section("dated_bonds", section, path)
+
+
+def _read_report(path: Path) -> dict:
+    output = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     if not isinstance(output, dict):
         raise ValueError("existing canonical report must be a JSON object")
-    output["dated_bonds"] = section
-    _atomic_report(output, path)
+    return output
+
+
+@contextmanager
+def _report_lock(path: Path):
+    """Lock the stable directory inode, not the file replaced by os.replace.
+
+    This single-host POSIX lock adds no lock/snapshot artifact. All writers in
+    this module participate; unrelated external editors must not write in parallel.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        fcntl.flock(descriptor, fcntl.LOCK_UN)
+        os.close(descriptor)
+
+
+def write_section(name: str, section: dict, path: Path | str) -> None:
+    """Update one legacy JSON section under a lock covering read/merge/replace."""
+    json.dumps(section, allow_nan=False)
+    path = Path(path)
+    with _report_lock(path):
+        output = _read_report(path) if path.exists() else {"schema_version": 1}
+        output[name] = section
+        _atomic_report(output, path)
 
 
 def _atomic_report(report: dict, path: Path) -> None:
@@ -141,7 +166,14 @@ def _atomic_report(report: dict, path: Path) -> None:
                                          prefix=f".{path.name}.", suffix=".tmp", delete=False) as stream:
             temporary_path = Path(stream.name)
             stream.write(serialized)
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(temporary_path, path)
+        descriptor = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
     finally:
         if temporary_path is not None:
             temporary_path.unlink(missing_ok=True)

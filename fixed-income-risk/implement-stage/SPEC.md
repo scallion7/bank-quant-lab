@@ -57,3 +57,19 @@ Outputs: 唯一analysis.json的dated_bonds新增quote_analysis，含报价DV01�
 Success: `uv run --locked bank-risk dated --source treasury --date 2026-11-13 --quote-risk`、完整pytest/Ruff、离线demo、临时干净环境锁定安装和相同命令、本地界面验证。
 
 Scope: 固定日期的模型报价风险、±25bp未观测1日锚点假设压力；不扩展产品/实券/动态收益回测，不重新解释旧研究。源码提供CI配置，本轮不声称远程CI执行或发布。
+
+## 展示增强版：实券、跨日账簿、ALM、可靠执行与日期性能
+
+Target: 用户授权完成成熟度评估中值得补齐的五项内容。信用风险机器学习仍是后续独立项目；ALM 本轮由占位目录变成实际可运行的业务场景。
+
+Base commit: `ac7282c3c6331a7a2d9cfe1aad9401e401300814`。
+
+Inputs: 另存一份 Fiscal Data 历史拍卖原始响应；确定性合成跨日组合、固定/浮息资产负债合同；异质日期债及人工 par 情景。原 GSW、Treasury XML、冻结研究和年度性能结果不改写。
+
+Outputs: 新计算结果仅存 `reports/results.sqlite`，包含幂等任务、租约尝试、按内容去重的结果和当前任务指针。原 `reports/analysis.json` 保留既有冻结展示结果；不迁移/复制它到数据库，也不把新任务正文复制回 JSON。CLI、Streamlit 读取同一数据库结果。配置、README、假设与验收仍更新现有规范路径。
+
+Success: 实券拍卖报价按官方舍入匹配；每日财富与损益归因闭合；ALM 输出 EVE、12个月 runoff NII 与期限错配；多进程争抢、过期租约、重试及结果提交可恢复；新旧日期逐债价格/完整报价风险等价后测时、测独立进程峰值内存；全套检查、离线演示、界面和全新环境验证通过。
+
+Scope: 单机本地研究展示增强版 1.1.0。实券检验属于一级拍卖收益率转换，跨日成交按模型 T+0 全价，ALM 为无行为模型的合成银行账簿；不宣称交易系统、监管认证、真实策略收益或生产高可用。
+
+Rungs（各门通过再提交）: C0 冻结边界与任务执行脊柱；C1 实券与共享日期现金流/批量估值；C2 跨日账簿与 ALM；C3 可靠任务、完整日期性能与界面整合；C4 新结果、独立审阅、文档与发布验证。采用 research-implement-feature 的 balanced/draft assurance，最多五个实现层级，每层最多五次失败修复，最多两轮语义审阅。
