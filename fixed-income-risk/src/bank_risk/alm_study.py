@@ -302,6 +302,10 @@ def run_alm_study(config: dict, market: dict) -> dict:
         "case_count": len(cases), "selected_joint_eve_weight": chosen, "selection": scores,
         "aggregate": _aggregate(cases, chosen), "cases": cases, "evaluation_tradeoff_cases": failures,
         "conventions": {
+            "nii_basis": "constant-balance operating NII for all method risks, stress metrics and selection; runoff base reported separately",
+            "contracts": "fixed assets quarterly bullet; LPR1Y assets annual reset, quarterly equal principal; term funding quarterly bullet",
+            "structure_interpretation": "structures jointly vary rate type, index, reset and amortization; no isolated duration/type causal effect",
+            "shared_defaults": "NMD floor/cap 0%/4%; 2Y 2.5%-coupon funded bond and 3Y/5Y par swaps across all cases",
             "population": "fresh synthetic cross-sectional books at each exact observation; not actual bank positions",
             "market": "CFETS model zero curves and published LPR; snapshot never consumes observations after as_of",
             "fixings": "LPR latest publication at/before as_of; future LPR flat at that value by assumption; tool first fixing is synthetic as_of 3m forward",

@@ -11,8 +11,6 @@ import copy
 import hashlib
 import json
 import math
-import os
-import tempfile
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
@@ -214,7 +212,7 @@ def _fetch_response(kind, start, end, page=1):
 
 def fetch_cny_market(path=DEFAULT_PATH, start_date="2026-11-10", end_date="2026-11-16",
                      *, lpr_start_date="2025-01-01") -> dict:
-    """Fetch explicit periods into one retained store; legacy JSON export stays explicit."""
+    """Fetch explicit periods into one retained store, migrating legacy JSON paths."""
     first, last = _range(start_date, end_date)
     lpr_first, _ = _range(lpr_start_date, end_date)
     if (last-first).days > 3653 or (last-lpr_first).days > 3653:
@@ -248,33 +246,20 @@ def fetch_cny_market(path=DEFAULT_PATH, start_date="2026-11-10", end_date="2026-
                       "lpr": lpr_groups}, ensure_ascii=False, allow_nan=False,
                      separators=(",", ":")).encode("utf-8")
     parsed = load_cny_market(raw)
-    target = Path(path)
-    if target.suffix == ".sqlite":
-        from .alm_inputs import InputStore
+    from .alm_inputs import InputStore
 
-        store = InputStore(target)
-        legacy = target.parent / "cny_market.json"
-        if legacy.exists():
-            store.migrate_market(legacy)
-        binding = store.put(raw, "cfets")
-        return {"path": binding["data_path"], "sha256": binding["sha256"],
-                "curve_dates": list(parsed["fr007"]), "lpr_dates": list(parsed["lpr"]),
-                "source": "CFETS", "bytes": len(store.read(binding["sha256"]))}
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as handle:
-            temporary = Path(handle.name)
-            handle.write(raw)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, target)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
-    return {"path": str(target.resolve()), "sha256": parsed["sha256"],
+    target = Path(path)
+    if target.suffix not in (".sqlite", ".json"):
+        raise ValueError("market input path must be .sqlite or a legacy .json path")
+    legacy = target if target.suffix == ".json" else target.parent / "cny_market.json"
+    target = target if target.suffix == ".sqlite" else target.parent / "inputs.sqlite"
+    store = InputStore(target)
+    if legacy.exists():
+        store.migrate_market(legacy)
+    binding = store.put(raw, "cfets")
+    return {"path": binding["data_path"], "sha256": binding["sha256"],
             "curve_dates": list(parsed["fr007"]), "lpr_dates": list(parsed["lpr"]),
-            "source": "CFETS", "bytes": len(raw)}
+            "source": "CFETS", "bytes": len(store.read(binding["sha256"]))}
 
 
 def _ql(day):

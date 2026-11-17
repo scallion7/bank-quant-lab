@@ -56,6 +56,8 @@ def add_arguments(sub):
 def prepare_payload(task, *, config_path=None, data_path=None, controls=None, input_sha=None):
     if task not in CONFIGS:
         raise ValueError("unknown ALM delivery task")
+    if controls is not None and task != "alm_import":
+        raise ValueError("principal controls apply only to alm-import")
     path = Path(config_path or Path("../asset-liability/configs") / CONFIGS[task]).resolve()
     config = json.loads(path.read_text(encoding="utf-8"))
     payload = {"config": config}

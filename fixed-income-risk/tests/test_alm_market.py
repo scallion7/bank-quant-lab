@@ -243,10 +243,13 @@ def test_lpr_missing_value_and_duplicate_publication_are_rejected():
             load_cny_market(_raw(bundle))
 
 
-def test_fetch_validates_before_replacing_existing_canonical_input(tmp_path, monkeypatch):
+def test_fetch_retains_legacy_input_and_validates_before_changing_current(tmp_path, monkeypatch):
+    from bank_risk.alm_inputs import InputStore
+
     target = tmp_path / "cny_market.json"
-    target.write_bytes(b"existing canonical bytes")
     fixture = _bundle()
+    legacy = _raw(fixture)
+    target.write_bytes(legacy)
 
     def request(kind, start, end, page=1):
         record = copy.deepcopy(fixture[kind][0]["responses"][0])
@@ -259,9 +262,11 @@ def test_fetch_validates_before_replacing_existing_canonical_input(tmp_path, mon
     monkeypatch.setattr(alm_market, "_fetch_response", request)
     summary = fetch_cny_market(target)
     assert summary["curve_dates"][-1] == "2026-11-16"
-    assert load_cny_market(target.read_bytes())["sha256"] == summary["sha256"]
-    assert list(tmp_path.iterdir()) == [target]
-    before = target.read_bytes()
+    store = InputStore(tmp_path / "inputs.sqlite")
+    assert load_cny_market(store.read())["sha256"] == summary["sha256"]
+    assert store.read(load_cny_market(legacy)["sha256"]) == legacy
+    assert list(tmp_path.iterdir()) == [store.path]
+    before = store.inventory()
 
     def bad_request(kind, start, end, page=1):
         record = request(kind, start, end, page)
@@ -273,5 +278,5 @@ def test_fetch_validates_before_replacing_existing_canonical_input(tmp_path, mon
     monkeypatch.setattr(alm_market, "_fetch_response", bad_request)
     with pytest.raises(ValueError, match="business status"):
         fetch_cny_market(target)
-    assert target.read_bytes() == before
-    assert list(tmp_path.iterdir()) == [target]
+    assert store.inventory() == before
+    assert list(tmp_path.iterdir()) == [store.path]

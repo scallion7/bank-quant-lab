@@ -79,6 +79,9 @@ def _input_arguments(command):
     _db_argument(command)
     command.add_argument("--config", type=Path)
     command.add_argument("--data-path", type=Path)
+    command.add_argument("--input-sha", help="ALM选择已留存的市场输入")
+    command.add_argument("--asset-control", type=float, help="ALM导入资产原始本金控制额")
+    command.add_argument("--liability-control", type=float, help="ALM导入负债原始本金控制额")
     command.add_argument("--model-job", type=int, help="显式信用训练任务；缺省使用研究/用途的启用模型")
     command.add_argument("--study-id", help="信用启用模型所属研究，缺省uci_credit_behavior_v1")
     command.add_argument("--purpose", default="behavior_pd", help="启用模型用途")
@@ -100,11 +103,18 @@ def build_payload(task: str, *, config_path: Path | None = None,
                   study_id: str | None = None, purpose: str = "behavior_pd",
                   as_of: str | None = None, score_job_id: int | None = None,
                   labels_path: Path | None = None, label_kind: str = "observed",
-                  artifact_dir: Path | None = None) -> dict:
+                  artifact_dir: Path | None = None, input_sha: str | None = None,
+                  asset_control: float | None = None, liability_control: float | None = None) -> dict:
     if task.startswith("alm_"):
         from .alm_commands import prepare_payload as prepare_alm_payload
 
-        return prepare_alm_payload(task, config_path=config_path, data_path=data_path)
+        controls = ({"asset": asset_control, "liability": liability_control}
+                    if asset_control is not None or liability_control is not None else None)
+        return prepare_alm_payload(task, config_path=config_path, data_path=data_path,
+                                   controls=controls, input_sha=input_sha)
+    if (asset_control is not None or liability_control is not None
+            or input_sha is not None and task != "alm"):
+        raise ValueError("input identity and principal controls apply only to ALM tasks")
     if task.startswith("credit_"):
         from .credit.commands import prepare_payload
 
@@ -133,7 +143,9 @@ def build_payload(task: str, *, config_path: Path | None = None,
         source = (source_config.parent / market["path"]).resolve()
         from .alm_inputs import bind_input
 
-        return {"config": config, "market_input": bind_input(source)}
+        return {"config": config, "market_input": bind_input(source, identity=input_sha)}
+    if input_sha is not None:
+        raise ValueError("--input-sha requires market_data")
     return {"config": config}
 
 
@@ -201,7 +213,9 @@ def handle(args) -> bool:
                                 model_job_id=args.model_job, scenario=args.scenario, db_path=args.db,
                                 study_id=args.study_id, purpose=args.purpose, as_of=args.as_of,
                                 score_job_id=args.score_job, labels_path=args.labels_path,
-                                label_kind=args.label_kind, artifact_dir=args.artifact_dir)
+                                label_kind=args.label_kind, artifact_dir=args.artifact_dir,
+                                input_sha=args.input_sha, asset_control=args.asset_control,
+                                liability_control=args.liability_control)
         job = store.submit(args.task, payload, idempotency_key=args.idempotency_key,
                            max_attempts=args.max_attempts, run_tag=args.run_tag)
         if args.command != "jobs":
