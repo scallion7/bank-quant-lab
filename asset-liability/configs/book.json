@@ -1,0 +1,85 @@
+{
+  "book_name": "Synthetic loan and term-deposit banking book",
+  "currency": "USD",
+  "as_of": "2026-11-16",
+  "curve": {
+    "source": "synthetic",
+    "description": "Artificial continuous zero curve; single-curve projection, no market or regulatory claim.",
+    "tenors": [
+      0.0027397260273972603,
+      0.08333333333333333,
+      0.25,
+      0.5,
+      1,
+      2,
+      3,
+      5,
+      7,
+      10
+    ],
+    "rates": [
+      0.039,
+      0.039,
+      0.0392,
+      0.0395,
+      0.04,
+      0.0405,
+      0.041,
+      0.0415,
+      0.042,
+      0.0425
+    ]
+  },
+  "contracts": [
+    {
+      "name": "Fixed-loan-pool",
+      "side": "asset",
+      "notional": 5000000,
+      "start_date": "2026-05-15",
+      "maturity_date": "2031-05-15",
+      "payment_months": 6,
+      "principal_profile": "bullet",
+      "rate_type": "fixed",
+      "fixed_rate": 0.047
+    },
+    {
+      "name": "Floating-amortizing-loans",
+      "side": "asset",
+      "notional": 3000000,
+      "start_date": "2026-08-15",
+      "maturity_date": "2029-08-15",
+      "payment_months": 3,
+      "principal_profile": "equal_principal",
+      "rate_type": "floating",
+      "spread": 0.015,
+      "historical_fixings": {
+        "2026-11-15": 0.04
+      }
+    },
+    {
+      "name": "Fixed-term-deposits",
+      "side": "liability",
+      "notional": 4500000,
+      "start_date": "2026-08-15",
+      "maturity_date": "2027-08-15",
+      "payment_months": 3,
+      "principal_profile": "bullet",
+      "rate_type": "fixed",
+      "fixed_rate": 0.03
+    },
+    {
+      "name": "Floating-term-deposits",
+      "side": "liability",
+      "notional": 2500000,
+      "start_date": "2026-08-15",
+      "maturity_date": "2028-08-15",
+      "payment_months": 3,
+      "principal_profile": "bullet",
+      "rate_type": "floating",
+      "spread": -0.005,
+      "historical_fixings": {
+        "2026-11-15": 0.04
+      }
+    }
+  ]
+}
