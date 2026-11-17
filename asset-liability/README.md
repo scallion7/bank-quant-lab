@@ -2,6 +2,8 @@
 
 共享 `bank_risk` 包提供合同与行为现金流、EVE/NII风险、经营续作和对冲，并接通专题研究、行为参数时间验证、标准FR007独立核验、输入留存/复算及规模测试。ALM账簿结果使用schema 2，页面保留旧结果读取能力；新增任务各自声明结果schema。开发范围和技术选择统一见[研究文档第6节](../docs/TOPIC_RESEARCH.md#6-后续深化c-资产负债与利率风险沙盒)，实际验收见[开发记录](../fixed-income-risk/implement-stage/BUILD_NOTE.md)。
 
+当前本地交付标签为`bank-quant-v1.2.0`，共享包版本1.2.0。标签包含源码、配置、依赖锁及运行说明；市场输入和任务结果仍由本机规范SQLite保存，不随Git分发。
+
 ## 账簿与验证入口
 
 | 配置 | 输入与用途 |
@@ -50,16 +52,16 @@ uv run --locked bank-risk alm-replay --job-id 123
 uv run --locked bank-risk alm-compare --job-ids 123 124
 ```
 
-复算复用原任务配置与绑定的输入身份，使用当前安装代码执行；代码改变时形成新任务，旧结果保持可读。它不自动切换历史源码或依赖。含市场输入的新增任务可用`--input-sha`选择已留存市场输入。跨币种、跨日期或不同行为模式仅并列展示；同日期/币种/行为模式才给相对首任务的横截面差值，不解释为时间损益。
+复算复用原任务配置与绑定的输入身份，使用当前安装代码执行；代码改变时形成新任务，旧结果保持可读。它不自动切换历史源码或依赖。含市场输入的任务可用`--input-sha`选择已留存市场输入。固定研究的长期复现依赖这份已留存输入；公开查询窗口滚动后，重新下载不保证仍能取得相同日期。跨币种、跨日期或不同行为模式仅并列展示；同日期/币种/行为模式才给相对首任务的横截面差值，不解释为时间损益。
 
 ## 批量合同输入
 
 `alm-import`用CSV替换指定账簿配置中的`contracts`，保留曲线、行为和续作设置；仍复用合同严格校验。每行一个唯一合同，必需列为`name,side,notional,start_date,maturity_date,payment_months,principal_profile,rate_type`。其余固定利率、利差、日历、重置频率及提前退出字段按合同类型提供；利率用小数、日期用ISO格式，`historical_fixings`为CSV正确转义的JSON单元，`end_of_month`为`true/false`。字段和逐行错误见 [alm_inputs.py](../fixed-income-risk/src/bank_risk/alm_inputs.py)。
 
-导入必须提供资产和负债的原始合同本金控制数。控制数不包含NMD，不是当前计息余额或总账证明。以下路径和金额是命令格式示例，需替换为实际CSV及控制数；固定续作产品名还须与配置中的`renewal_spreads`一致：
+导入必须提供资产和负债的原始合同本金控制数。控制数不包含NMD，不是当前计息余额或总账证明。下面的[合成CSV](configs/import_contracts.csv)提供两个独立示例合同，可直接执行；更换输入后相应修改控制数，固定续作产品名还须与配置中的`renewal_spreads`一致：
 
 ```bash
-uv run --locked bank-risk alm-import --config ../asset-liability/configs/book.json --data-path contracts.csv --asset-control 1000000 --liability-control 800000
+uv run --locked bank-risk alm-import --config ../asset-liability/configs/book.json --data-path ../asset-liability/configs/import_contracts.csv --asset-control 1000000 --liability-control 800000
 ```
 
 解析后的合同和导入审计进入规范任务输入，后续复算不依赖外部CSV仍位于原位置。
@@ -122,6 +124,8 @@ product,month,reference_rate,reference_available_at,customer_rate,opening_balanc
 [alm_study.py](../fixed-income-risk/src/bank_risk/alm_study.py)回答：哪些账簿结构和存款beta下，降低EVE压力会同时放大NII压力？[研究配置](configs/study.json)固定三种资产结构、两种beta；开发日期为2026-10-23、10-28、11-02，评价日期为11-06、11-11、11-16，逐日仅使用截至当日的市场输入。每个日期重建同一结构的合成横截面，不是银行余额纵向回放。仅开发样本选一个全局联合权重；后期评价保留该选择，标准、基差、历史压力分组给出RMS、损失和权衡案例。全部候选采用相同预算、费用及行为假设，未来LPR平坦仍是假设；六个日期都来自短期窗口，不作跨利率周期、统计显著性或实际收益声明。
 
 [alm_benchmark.py](../fixed-income-risk/src/bank_risk/alm_benchmark.py)测完整ALM输出，包含现金流/月度、NMD、递归续作、动态风险和对冲。协议预设10/30/100个定期合同及对应NMD批次，先验恒等式和独立固定债探针检查，再预热/重复计时；输入准备、模型计算、JSON序列化分别计时，并用独立进程记录峰值RSS和结果大小。重复输出须一致。该结果描述本机容量，不引用固收旧基准的加速比。
+
+专题的方案风险、压力RMS和选择得分统一使用恒定余额经营NII，runoff基准另列。固定资产为季度bullet，LPR资产为年度reset/季度等额本金，因而结构变化同时改变指数、reset及还本方式；不能把结果解释成单一固定/浮动比例的因果效应。共同NMD上下限为0%/4%，工具池为2年2.5%票息融资债券及3年/5年平价互换。
 
 各入口通过 [alm_commands.py](../fixed-income-risk/src/bank_risk/alm_commands.py)复用持久任务、共享现金流、日期曲线与约束求解器。技术原理见[指南第13节](../docs/PROJECT_GUIDE.md#chapter-13)，本轮数据与评价假设见[假设账本ALD系列](../fixed-income-risk/implement-stage/ASSUMPTIONS.md)。实际执行证据集中维护在[开发记录](../fixed-income-risk/implement-stage/BUILD_NOTE.md)，不在多个文档复制整份结果。
 

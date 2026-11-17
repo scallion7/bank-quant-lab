@@ -154,5 +154,25 @@
     "state": "completed",
     "remaining_reported_bugs": 0,
     "semantic_undeclared": 0
+  },
+  "alm_delivery_review": {
+    "base_commit": "88bbc57",
+    "review_independence": "same-family",
+    "acceptance_status": "provisional",
+    "state": "completed",
+    "rounds": [
+      {
+        "round": 1,
+        "raw_response": "{\n  \"undeclared\": [\n    {\n      \"site\": \"fixed-income-risk/src/bank_risk/alm_study.py:158-163,197-225,304-315; implement-stage/ASSUMPTIONS.md:ALD-A11\",\n      \"decision\": \"专题研究的方案NII、NII风险、压力RMS及开发期选择分数全部采用恒定余额经营NII；runoff NII仅作为案例背景值保留。\",\n      \"why_it_matters\": \"ALD-A11及研究输出conventions没有明确该口径，而普通ALM结果的顶层NII默认是runoff。续作、桥接及工具融资利息会改变研究的NII权衡结论。应在规范协议和研究结果中明确NII口径，保持现有冻结计算。\",\n      \"class\": \"semantic\"\n    },\n    {\n      \"site\": \"fixed-income-risk/src/bank_risk/alm_study.py:120-149; asset-liability/configs/study.json; implement-stage/ASSUMPTIONS.md:ALD-A09–ALD-A11\",\n      \"decision\": \"研究硬编码固定资产和定存为季度付息bullet，浮息资产为LPR1Y、年度reset、季度等额本金；NMD利率上下限为0%/4%；工具池为2年2.5%固定票息融资债券及3年、5年平价互换。这些经济定义未纳入研究配置或ALD研究条目。\",\n      \"why_it_matters\": \"提高浮息资产占比同时改变指数、重定价频率和摊还结构，不能解释为单独改变固定/浮动比例的效果；NMD下限和工具期限也直接影响压力与对冲结果。应明确登记现有研究总体及工具规则，无需重新设计实验。\",\n      \"class\": \"semantic\"\n    }\n  ],\n  \"stale_rows\": [],\n  \"bugs\": [],\n  \"semantic_undeclared\": 2,\n  \"verdict\": \"gaps\",\n  \"resolved_during_review\": [\n    {\n      \"site\": \"fixed-income-risk/src/bank_risk/alm_commands.py:alm-replay\",\n      \"finding\": \"审阅初始版本从JobStore.get()返回值读取old['payload']，但该方法只返回任务字段和attempts，复算入口会触发KeyError。\",\n      \"correction\": \"当前代码已通过原任务input_hash查询inputs.payload；实现方在同步CLI验收时完成修复。\",\n      \"verification\": \"重新读取当前实现；临时数据库复算已成功。定向运行test_replay_and_compare_read_canonical_results_without_copying_reports通过，覆盖源CSV删除后的独立复算、结果一致、比较及结果正文去重。\",\n      \"status\": \"resolved\"\n    }\n  ],\n  \"review_independence\": \"same-family\",\n  \"acceptance_status\": \"provisional\",\n  \"scope_note\": \"已审阅指定ALM源码、配置、测试、原始差异及规范记录，并读取CFETS产品手册核对标准合同规则。未修改源码、未访问正式结果库、未运行全套测试或正式研究；执行中验收标记未作陈旧结论。未发现其他需报告的具体金融、时间或输入复算缺陷，不构成整体正确性认证。\"\n}"
+      },
+      {
+        "round": 2,
+        "raw_response": "{\n  \"undeclared\": [],\n  \"stale_rows\": [],\n  \"bugs\": [],\n  \"semantic_undeclared\": 0,\n  \"verdict\": \"provisional\",\n  \"resolved\": [\n    {\n      \"original_item\": \"专题NII目标口径未声明\",\n      \"closure_basis\": \"ALD-A21明确全部专题对冲敏感度、RMS及开发选择使用恒定余额经营NII；alm_study结果conventions.nii_basis同步声明，与_book的risk.nii_basis='constant'及既有计量链一致。runoff基准仍单独保留。\"\n    },\n    {\n      \"original_item\": \"专题合同结构、NMD边界与工具池未声明\",\n      \"closure_basis\": \"ALD-A22及研究结果conventions明确固定资产/定存季度bullet、LPR1Y年度reset及季度等额本金、NMD的0%/4%边界、2Y票息2.5%融资债券与3Y/5Y平价互换；同时说明结构比较联合改变多项因素。与当前生成代码一致，冻结配置及计算目标未改变。\"\n    },\n    {\n      \"original_item\": \"首轮期间修复的alm-replay读取payload错误\",\n      \"closure_basis\": \"复算通过原任务input_hash读取inputs.payload，再以原绑定身份提交；定向CLI回归再次通过，覆盖外部CSV删除后复算、结果相同、比较及结果正文去重。\"\n    }\n  ],\n  \"verification\": [\n    \"第二轮重新读取SPEC、ALD假设、BUILD_NOTE、当前88bbc57起的ALM差异与cc54e46..85c96a5增量；核对指定新增模块、配置及相关测试。审阅源码HEAD为85c96a5fd4960d41502e4952dc75faebcbee2f95。\",\n    \"22项定向回归通过，覆盖输入去重、修订留存、JSON迁移及旧绑定复算、SHA/缺失输入失败、导入控制、比较、官方fixing冲突、外部观测留存与专题合同生成。未运行全仓或规范正式研究。\",\n    \"临时数据库实测通用jobs submit --task alm_import可接收资产/负债控制额并保存核对后的输入；build_payload('alm', input_sha=旧SHA)选中保留历史内容，缺省仍绑定当前内容。\",\n    \"重新核对fetch_cny_market：显式旧JSON路径统一迁入同目录inputs.sqlite，原SHA可继续读取；获取或解析失败不改变已存输入。没有重新生成旧JSON副本。\",\n    \"首轮完整原文及本轮完整原文只写入现有SILENT_ASSUMPTION_SWEEP.json的alm_delivery_review，其他ALM及独立信用记录保留；未修改源码、未读写正式市场/结果库。\"\n  ],\n  \"review_independence\": \"same-family\",\n  \"acceptance_status\": \"provisional\",\n  \"scope_note\": \"未发现指定范围内剩余未声明语义、账本矛盾或具体金融、时间、输入复算缺陷。BUILD_NOTE中的执行中及收尾标记未被当成完成声明。结论仅覆盖两轮有限审阅和上述定向验证，不替代全量验收、交付环境验证或真实客户模型有效性证据。\"\n}"
+      }
+    ],
+    "semantic_undeclared": 0,
+    "remaining_reported_bugs": 0,
+    "remaining_stale_rows": 0,
+    "reviewed_head": "85c96a5fd4960d41502e4952dc75faebcbee2f95"
   }
 }
