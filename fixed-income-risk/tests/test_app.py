@@ -2,6 +2,7 @@
 
 import csv
 import json
+import xml.etree.ElementTree as ET
 from datetime import date
 from pathlib import Path
 
@@ -10,9 +11,21 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from bank_risk.config import load_dated_config
+from bank_risk.dated_pipeline import analyze_treasury_dated
+from bank_risk.treasury import PAR_NODES
+
 APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
 REPORT_PATH = APP_PATH.parent / "reports/analysis.json"
 DATED_CONFIG_PATH = APP_PATH.parent / "configs/dated_bonds.json"
+
+
+@pytest.fixture(autouse=True)
+def no_ui_network(monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("The UI must only read local market files")
+
+    monkeypatch.setattr("urllib.request.urlopen", forbidden)
 
 
 @pytest.fixture(autouse=True)
@@ -275,7 +288,9 @@ def test_dated_view_distinguishes_quotes_amounts_and_payment_entitlement():
     assert not application.exception
     assert not dated.error
     assert len(dated.metric) == 5
-    assert len(dated.get("plotly_chart")) == 1
+    figures = [json.loads(chart.proto.spec) for chart in dated.get("plotly_chart")]
+    assert any(any(trace.get("name") == "归本次买方" for trace in figure["data"])
+               for figure in figures)
     assert any("结算日：2026-11-16" in item.value for item in dated.markdown)
     assert any("保持节点利率不变" in item.value for item in dated.caption)
     positions = dataframe_with(dated, "全价（每100面值）")
@@ -377,3 +392,176 @@ def test_dated_short_curve_error_keeps_other_tabs_available(monkeypatch):
     assert any("日期化估值未完成" in item.value for item in dated.error)
     assert len(annual_metrics(application)) == 3
     assert len(dataframe_with(tab(application, "压力与对冲"), "净损益（USD）")) == 12
+
+
+@pytest.fixture
+def treasury_file(tmp_path):
+    """Small synthetic quotes only; no dependency on a real downloaded XML."""
+    def create(rows=None):
+        atom = "{http://www.w3.org/2005/Atom}"
+        metadata = "{http://schemas.microsoft.com/ado/2007/08/dataservices/metadata}"
+        data = "{http://schemas.microsoft.com/ado/2007/08/dataservices}"
+        root = ET.Element(f"{atom}feed")
+        observations = rows if rows is not None else [
+            ("2026-11-12", 2.0), ("2026-11-13", 4.0),
+            ("2026-11-16", 5.0), ("2026-11-17", None),
+        ]
+        for observation, quote in observations:
+            entry = ET.SubElement(root, f"{atom}entry")
+            content = ET.SubElement(entry, f"{atom}content")
+            properties = ET.SubElement(content, f"{metadata}properties")
+            ET.SubElement(properties, f"{data}NEW_DATE").text = observation + "T00:00:00"
+            for column, _ in PAR_NODES:
+                field = ET.SubElement(properties, f"{data}{column}")
+                if quote is None:
+                    field.set(f"{metadata}null", "true")
+                else:
+                    field.text = str(quote)
+        path = tmp_path / "treasury_par.xml"
+        path.write_bytes(ET.tostring(root, encoding="utf-8", xml_declaration=True))
+        return path
+
+    return create
+
+
+def use_treasury(application, path):
+    application.session_state["dated_treasury_path"] = str(path)
+    return application.selectbox(key="dated_source").select("treasury").run()
+
+
+def dated_source_record(dated_tab):
+    records = [json.loads(item.value) for item in dated_tab.json]
+    return next(record for record in records if "provenance" in record and "config" in record)
+
+
+def test_treasury_precise_date_binds_quotes_model_curve_and_trade(treasury_file):
+    path = treasury_file()
+    config = load_dated_config(DATED_CONFIG_PATH)
+    application = use_treasury(app(), path)
+    dated = tab(application, "日期化估值")
+    assert not application.exception and not dated.error
+    assert application.selectbox(key="dated_treasury_date").value == config["trade_date"]
+    assert application.selectbox(key="dated_treasury_date").options == [
+        "2026-11-12", "2026-11-13", "2026-11-16"
+    ]
+    assert not any(widget.key == "dated_trade_date" for widget in application.date_input)
+    expected = analyze_treasury_dated(config, "2026-11-13", path)
+    record = dated_source_record(dated)
+    assert record["config"]["trade_date"] == record["config"]["curve"]["reference_date"] == "2026-11-13"
+    assert record["config"]["curve"]["source"] == "provided"
+    assert record["provenance"]["source"] == "treasury_par_bootstrap"
+    assert record["provenance"]["file_sha256"] == expected["provenance"]["file_sha256"]
+    assert record["config"]["curve"]["rates"] == expected["config"]["curve"]["rates"]
+    before_value = dated.metric[0].value
+
+    application.selectbox(key="dated_treasury_date").select("2026-11-12").run()
+    dated = tab(application, "日期化估值")
+    assert not application.exception and not dated.error
+    record = dated_source_record(dated)
+    expected = analyze_treasury_dated(config, "2026-11-12", path)
+    assert record["provenance"]["observation_date"] == record["config"]["trade_date"] == "2026-11-12"
+    assert record["config"]["curve"]["reference_date"] == "2026-11-12"
+    assert record["config"]["curve"]["rates"] == expected["config"]["curve"]["rates"]
+    assert dated.metric[0].value != before_value
+    assert float(dated.metric[0].value.replace(",", "")) == pytest.approx(
+        expected["totals"]["dirty_value"], abs=0.005
+    )
+
+
+def test_treasury_missing_config_date_defaults_explicitly_to_latest_complete_quote(treasury_file):
+    path = treasury_file([("2026-11-12", 2.0), ("2026-11-16", 5.0), ("2026-11-17", None)])
+    application = use_treasury(app(), path)
+    dated = tab(application, "日期化估值")
+    assert not application.exception and not dated.error
+    assert application.selectbox(key="dated_treasury_date").value == "2026-11-16"
+    assert any("配置交易日 2026-11-13 不在完整报价列表" in item.value for item in dated.caption)
+    assert any("实际选择：2026-11-16" in item.value for item in dated.caption)
+    assert dated_source_record(dated)["provenance"]["observation_date"] == "2026-11-16"
+
+
+def test_treasury_view_distinguishes_par_model_zero_and_unobserved_day_anchor(treasury_file):
+    application = use_treasury(app(), treasury_file())
+    dated = tab(application, "日期化估值")
+    assert not application.exception and not dated.error
+    nodes = dataframe_with(dated, "日期原始 par 报价（%）")
+    assert len(nodes) == 11
+    np.testing.assert_allclose(nodes["日期原始 par 报价（%）"], 4.0)
+    assert not np.allclose(nodes["日期原始 par 报价（%）"], nodes["日期模型 zero 利率（%）"])
+    assert np.max(np.abs(nodes["日期报价误差（bp）"])) <= 1e-6
+    assert any("1日节点沿用1月模型 zero" in item.value and "非观测隔夜报价" in item.value
+               for item in dated.caption)
+    figures = [json.loads(chart.proto.spec) for chart in dated.get("plotly_chart")]
+    curve = next(figure for figure in figures
+                 if any(trace.get("name") == "官方 par 报价" for trace in figure["data"]))
+    anchor = next(trace for trace in curve["data"] if trace.get("name") == "1日推导节点（非报价）")
+    assert anchor["x"] == pytest.approx([1 / 365])
+    record = dated_source_record(dated)
+    assert record["provenance"]["calibration"]["short_end_anchor"]["observed_quote"] is False
+
+
+@pytest.mark.parametrize("kind", ["missing", "malformed", "incomplete"])
+def test_unusable_treasury_file_only_blocks_dated_tab_and_never_downloads(
+    tmp_path, treasury_file, kind, saved_report, research_report
+):
+    path = tmp_path / "missing.xml"
+    if kind == "malformed":
+        path.write_bytes(b"<feed><broken")
+    elif kind == "incomplete":
+        path = treasury_file([("2026-11-13", None)])
+    frozen = saved_report["text"]
+    application = use_treasury(app(), path)
+    dated = tab(application, "日期化估值")
+    assert not application.exception
+    assert any("日期 Treasury 本地文件无法使用" in item.value for item in dated.error)
+    assert any("fetch-treasury --year 2026" in item.value for item in dated.code)
+    assert len(dated.metric) == 0
+    assert len(annual_metrics(application)) == 3
+    assert len(dataframe_with(tab(application, "压力与对冲"), "净损益（USD）")) == 12
+    assert not tab(application, "保留历史研究").error
+    assert saved_report["text"] == frozen
+
+
+def test_dated_cost_and_zero_budget_are_independent_and_recompute_four_scenarios(
+    saved_report, research_report
+):
+    application = app()
+    dated = tab(application, "日期化估值")
+    before = dataframe_with(dated, "日期净损益（USD）").copy()
+    annual = dataframe_with(application, "净损益（USD）").copy()
+    frozen = saved_report["text"]
+    assert len(before) == 12 and before["日期情景"].nunique() == 4
+    application.number_input(key="dated_cost_bps").set_value(30.0).run()
+    dated = tab(application, "日期化估值")
+    assert not application.exception and not dated.error
+    diagnostics = dataframe_with(dated, "日期单次成本（USD）")
+    scenarios = dataframe_with(dated, "日期净损益（USD）")
+    assert not np.allclose(before["日期净损益（USD）"], scenarios["日期净损益（USD）"])
+    for _, item in diagnostics.iterrows():
+        expected = item["日期总对冲面值（百万 USD）"] * 1_000_000 * 30e-4
+        assert item["日期单次成本（USD）"] == pytest.approx(expected)
+        selected = scenarios[scenarios["日期方案"] == item["日期方案"]]
+        np.testing.assert_allclose(selected["日期毛损益（USD）"] - selected["日期净损益（USD）"],
+                                   expected, atol=1e-8)
+    application.number_input(key="dated_gross_limit").set_value(0.0).run()
+    dated = tab(application, "日期化估值")
+    assert not application.exception and not dated.error
+    diagnostics = dataframe_with(dated, "日期单次成本（USD）")
+    assert np.all(diagnostics["日期总对冲面值（百万 USD）"] == 0)
+    assert np.all(diagnostics["日期单次成本（USD）"] == 0)
+    risk = dataframe_with(dated, "日期风险期限（年）")
+    np.testing.assert_allclose(risk["日期不对冲 KRD（USD/bp）"], risk["日期总体 DV01 对冲 KRD（USD/bp）"])
+    scenarios = dataframe_with(dated, "日期净损益（USD）")
+    for _, rows in scenarios.groupby("日期情景"):
+        np.testing.assert_allclose(rows["日期净损益（USD）"], rows["日期净损益（USD）"].iloc[0])
+    pd.testing.assert_frame_equal(annual, dataframe_with(application, "净损益（USD）"))
+    assert saved_report["text"] == frozen
+
+
+def test_dated_single_instrument_limit_is_applied_without_changing_annual_budget():
+    application = app()
+    application.number_input(key="dated_per_instrument_limit").set_value(0.0).run()
+    dated = tab(application, "日期化估值")
+    assert not application.exception and not dated.error
+    positions = dataframe_with(dated, "日期对冲工具")
+    assert np.all(positions.drop(columns="日期对冲工具").to_numpy() == 0)
+    assert dataframe_with(application, "总对冲面值（百万 USD）")["总对冲面值（百万 USD）"].max() > 0

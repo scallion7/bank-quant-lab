@@ -35,7 +35,7 @@ def main() -> None:
     research.add_argument("--protocol", type=Path, default=Path("configs/research.json"))
     research.add_argument("--data-path", type=Path, default=Path("data/raw/gsw.csv"))
     research.add_argument("--output", type=Path, default=Path("reports/analysis.json"))
-    dated = sub.add_parser("dated", help="日期化固定息债：付息日程、结算与净/全价")
+    dated = sub.add_parser("dated", help="日期化固定息债：市场曲线、结算估值与受约束对冲")
     dated.add_argument("--config", type=Path, default=Path("configs/dated_bonds.json"))
     dated.add_argument("--output", type=Path, default=Path("reports/analysis.json"))
     dated.add_argument("--source", choices=["config", "treasury"], default="config")

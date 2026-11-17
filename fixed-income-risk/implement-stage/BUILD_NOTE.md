@@ -66,8 +66,6 @@ ASK=never，effort=balanced，assurance=draft；Base commit及语义先记录于
 - 第2轮已确认A-037与代码/测试一致，semantic_undeclared=0、stale_rows=0、未报告剩余bug；same-family/provisional，不作整体正确性或生产认证。完整原始回复只保存在 [SILENT_ASSUMPTION_SWEEP.json](SILENT_ASSUMPTION_SWEEP.json) 的dated_bonds_review。
 - D0–D4的MUST验收全部通过，无存活占位；阶段功能、234项检查与实际来源边界见README。日期模块只增加独立章节，没有产生重复报告或新研究快照。最后两轮只修改说明，已通过的计算/界面代码未再变化。
 
-## 后续待研究（第三阶段之后）
-
 ## 第四阶段开发
 
 ASK=never、effort=balanced、assurance=draft；Base b8b3272。沿用单份规范文件，五阶段、每阶段最多5次修复、假设审阅最多2轮。
@@ -77,7 +75,7 @@ ASK=never、effort=balanced、assurance=draft；Base b8b3272。沿用单份规�
 | M0 | 市场来源路由到既有日期章节 | `uv run --locked bank-risk dated --source treasury --date 2026-11-13` | 通过 |
 | M1 | 官方par读取、模型零息构建及重定价 | `uv run --locked pytest tests/test_treasury.py` | 通过 |
 | M2 | 共享求解器与日期对冲 | `uv run --locked pytest` | 通过 |
-| M3 | 第五页来源切换/曲线/对冲展示 | `uv run --locked pytest tests/test_app.py` | 待执行 |
+| M3 | 第五页来源切换/曲线/对冲展示 | `uv run --locked pytest tests/test_app.py` | 通过 |
 | M4 | 原始数据实测、独立复核与说明 | `uv run --locked ruff check src tests app.py` | 待执行 |
 
 - 来源调查：官方par及bill年度XML均可HTTP200获取，2026-11-13存在。bill有CUSIP/到期，但缺真实报价结算日，最近拍卖券可能尚未发行；本轮选择单一par来源及显式理论工具转换，不进行含未确认结算语义的bill/GSW拼接。只读探测未写原始文件。
@@ -88,9 +86,13 @@ ASK=never、effort=balanced、assurance=draft；Base b8b3272。沿用单份规�
 
 - M2：336项累计测试及Ruff通过。年度默认+协方差完整输出与提取前SHA一致（9ebd0ec8df91b7b7125b51d6b09f97591b112cd4681aa0fbe0e9a12390c6a47e）；未重跑真实历史实验。日期风险通过结算分母解析对照、负短端KRD、同合约精确对冲、约束及成本/现金恒等式检验；旧无对冲配置仍可用。官方精确日期CLI已更新同一dated_bonds章节。
 
+- 独立只读复算：不用dated_pipeline或优化器，逐债重算3资产/3工具的dirty、平移DV01及12节点KRD，与报告最大差0；现金流解析平移/节点风险最大差分别1.07e−10/1.32e−10 USD/bp。成本差0、现金差1.16e−10 USD，四压力毛净损益差3.64e−12 USD，最终财富净损益独立恒等式差1.32e−10 USD。除dated_bonds外13个顶层字段与b8b3272完全相同，GSW原始SHA不变，Treasury原始SHA与报告一致。
+
+- M3：24项界面交互测试通过，含8项新增离线XML/日期/曲线解释/预算成本隔离验证。真实本地Treasury数据由AppTest加载，5页/8图/18表，精确日期2026-11-13，结算全价与CLI相同；报告和配置前后字节不变。Streamlit在127.0.0.1:46133的health及首页HTTP200，验证后已停止自启子进程，没有后台常驻或部署。
+
 ## 后续待研究（第四阶段之后）
 
-- 接入具有短端覆盖和来源记录的市场曲线，再把日期工具接入对冲接口；按数据源补不规则首尾期、实券标识、行情及融资条件。
+- 原始par报价重标定敏感度、短端假设敏感性；按数据源补不规则首尾期、实券标识、行情及融资条件。
 - 工具池覆盖、滚动估计或协方差缩减改进须另设协议，不能在已使用的测试期调参后继续称其为未使用测试。
 - 国内曲线接入及更完整服务接口按实际岗位需求扩展。
 - 信用风险与资产负债管理按各自入口逐步研究。

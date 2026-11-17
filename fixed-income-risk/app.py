@@ -15,8 +15,9 @@ import streamlit as st
 from bank_risk.config import load_config, load_dated_config
 from bank_risk.data import gsw_dates, load_gsw
 from bank_risk.dated import parse_date
-from bank_risk.dated_pipeline import analyze_dated
+from bank_risk.dated_pipeline import analyze_dated, analyze_treasury_dated
 from bank_risk.pipeline import analyze
+from bank_risk.treasury import treasury_dates
 
 PROJECT_DIR = Path(__file__).resolve().parent
 METHODS = {"none": "不对冲", "parallel": "总体 DV01 对冲", "key_rate": "关键期限风险对冲"}
@@ -29,6 +30,7 @@ SCENARIOS = {
     "steepener": "曲线变陡",
     "flattener": "曲线变平",
 }
+DATED_SCENARIOS = {**SCENARIOS, "steepener_100bp": "曲线变陡", "flattener_100bp": "曲线变平"}
 
 
 def chart_layout(figure: go.Figure, y_title: str, x_title: str = "") -> go.Figure:
@@ -171,6 +173,140 @@ def historical_research() -> None:
             st.json(report["benchmark"])
 
 
+def dated_market_curve(result: dict) -> None:
+    """Show observed par inputs separately from the constructed model zero curve."""
+    provenance = result["provenance"]
+    calibration = provenance["calibration"]
+    curve = result["config"]["curve"]
+    st.subheader("Treasury par 报价与模型 zero 曲线")
+    st.caption("官方输入为 par CMT 报价；连续复利 zero（零息）曲线由本项目标定，"
+               "不是官方零息曲线，也不是实券成交报价。")
+    figure = go.Figure()
+    quotes = provenance["raw_quotes"]
+    figure.add_trace(go.Scatter(
+        x=[item["tenor"] for item in quotes], y=[item["par_rate_percent"] for item in quotes],
+        name="官方 par 报价", mode="lines+markers", line={"color": "#315C9B", "dash": "dot"},
+    ))
+    figure.add_trace(go.Scatter(
+        x=curve["tenors"], y=[rate * 100 for rate in curve["rates"]],
+        name="项目模型 zero", mode="lines+markers", line={"color": "#147D75"},
+    ))
+    anchor = calibration["short_end_anchor"]
+    figure.add_trace(go.Scatter(
+        x=[anchor["tenor"]], y=[anchor["zero_rate_decimal"] * 100],
+        name="1日推导节点（非报价）", mode="markers",
+        marker={"color": "#B76E26", "symbol": "diamond", "size": 12},
+        hovertemplate="1日节点：%{y:.6f}%<br>沿用1月zero，非观测报价<extra></extra>",
+    ))
+    st.plotly_chart(chart_layout(figure, "利率（%）", "ACT/365F 年数"),
+                    key="dated_market_curve", config={"displayModeBar": False})
+    st.caption("1日节点沿用1月模型 zero；0–1月常数零息率是推导假设，非观测隔夜报价。"
+               "半年以内按分数期半年度复利映射；1年及以上标定理想半年付息 par 工具。")
+    nodes = pd.DataFrame([{
+        "日期曲线期限（年）": item["tenor"],
+        "日期原始 par 报价（%）": item["par_rate_percent"],
+        "日期模型 zero 利率（%）": item["zero_rate_decimal"] * 100,
+        "日期模型折现因子": item["discount_factor"],
+        "日期反算报价（%）": item["model_implied_quote_percent"],
+        "日期报价误差（bp）": item["quote_error_bps"],
+        "日期长端单位面值误差": item["model_price_error"],
+    } for item in calibration["nodes"]])
+    st.dataframe(nodes, hide_index=True, key="dated_calibration_nodes", column_config={
+        name: st.column_config.NumberColumn(format="%.8g") for name in nodes.columns
+    })
+    forwards = calibration["forward_rates"]
+    st.dataframe(pd.DataFrame([{
+        "日期最大报价误差（bp）": calibration["max_quote_error_bps"],
+        "日期最大单位面值误差": calibration["max_model_price_error"],
+        "日期最小区间平均远期（%）": forwards["min"] * 100,
+        "日期最大区间平均远期（%）": forwards["max"] * 100,
+        "日期负远期区间数": forwards["negative_count"],
+    }]), hide_index=True, key="dated_calibration_summary", column_config={
+        "日期最大报价误差（bp）": st.column_config.NumberColumn(format="%.3e"),
+        "日期最大单位面值误差": st.column_config.NumberColumn(format="%.3e"),
+    })
+    st.caption("报价误差门槛 1e−6bp、长端单位面值误差门槛 1e−10；"
+               "一致性只针对上述理论工具。负远期仅作诊断，不截平、不据此宣称无套利。")
+
+
+def dated_hedging(result: dict) -> None:
+    """Present settlement-value hedge outputs without recomputing financial logic."""
+    hedging = result.get("hedging")
+    if hedging is None:
+        st.dataframe(pd.DataFrame([{
+            "日期情景": DATED_SCENARIOS[item["name"]],
+            "日期未对冲结算损益（USD）": item["settlement_pnl"],
+        } for item in result["scenarios"]]), hide_index=True, key="dated_unhedged_scenarios")
+        return
+    methods = hedging["methods"]
+    tenors = result["config"]["curve"]["tenors"]
+    st.subheader("日期组合风险与对冲")
+    st.caption("所有方案使用同一结算日全价、工具池和预算。节点风险同时计入支付折现与结算分母；"
+               "负 KRD 保留。这是零息节点风险，不是 par 报价重标定风险。")
+    figure = go.Figure()
+    risk_rows = {"日期风险期限（年）": tenors}
+    for method, label in METHODS.items():
+        risk = methods[method]["residual_key_rate_dv01"]
+        figure.add_trace(go.Scatter(x=tenors, y=risk, name=label, mode="lines+markers",
+                                   line={"color": COLORS[method]}))
+        risk_rows[f"日期{label} KRD（USD/bp）"] = risk
+    st.plotly_chart(chart_layout(figure, "结算全价 KRD（USD/bp）", "期限（ACT/365F 年）"),
+                    key="dated_key_rate_risk", config={"displayModeBar": False})
+    with st.expander("日期关键期限风险数值"):
+        st.dataframe(pd.DataFrame(risk_rows), hide_index=True, key="dated_key_rate_table")
+
+    st.dataframe(pd.DataFrame([{"日期对冲工具": instrument, **{
+        label: methods[method]["weights"][index] for method, label in METHODS.items()
+    }} for index, instrument in enumerate(hedging["instruments"])]),
+                 hide_index=True, key="dated_hedge_positions", column_config={
+                     label: st.column_config.NumberColumn(format="%.6f") for label in METHODS.values()
+                 })
+    st.caption("头寸为有符号百万 USD 面值；每单位工具为100万美元模拟半年付息债。")
+    diagnostics = pd.DataFrame([{
+        "日期方案": label,
+        "日期总对冲面值（百万 USD）": methods[method]["gross_notional"] / 1_000_000,
+        "日期单次成本（USD）": methods[method]["cost"],
+        "日期融资现金（USD）": methods[method]["cash_position"],
+        "日期剩余 DV01（USD/bp）": methods[method]["residual_dv01"],
+        "日期约束违约（USD 面值）": (
+            methods[method]["solver"]["max_constraint_violation"] * 1_000_000
+        ),
+        "日期求解迭代次数": methods[method]["solver"]["iterations"],
+    } for method, label in METHODS.items()])
+    st.dataframe(diagnostics, hide_index=True, key="dated_hedge_diagnostics", column_config={
+        name: st.column_config.NumberColumn(format="%.2f")
+        for name in diagnostics.columns if name not in {"日期方案", "日期求解迭代次数"}
+    })
+    condition = hedging["condition_number"]
+    st.caption(f"日期风险矩阵秩 {hedging['risk_matrix_rank']} / {len(hedging['instruments'])}；"
+               f"条件数 {'未定义' if condition is None else f'{condition:.3f}'}。"
+               "融资现金 = −工具结算全价×头寸−一次成本，固定结算情景中现金不重估。")
+
+    st.subheader("日期组合的四种压力情景")
+    scenario_frame = pd.DataFrame([{
+        "日期情景": DATED_SCENARIOS[scenario["name"]], "日期方案": label,
+        "日期毛损益（USD）": scenario["hedge_results"][method]["gross_pnl"],
+        "日期净损益（USD）": scenario["hedge_results"][method]["net_pnl"],
+    } for scenario in result["scenarios"] for method, label in METHODS.items()])
+    view = st.radio("日期图表损益口径", ["日期净损益（USD）", "日期毛损益（USD）"],
+                    horizontal=True, key="dated_pnl_view")
+    figure = go.Figure()
+    for method, label in METHODS.items():
+        selected = scenario_frame[scenario_frame["日期方案"] == label]
+        figure.add_trace(go.Bar(x=selected["日期情景"], y=selected[view], name=label,
+                               marker_color=COLORS[method]))
+    figure.update_layout(barmode="group")
+    st.plotly_chart(chart_layout(figure, view), key="dated_scenario_pnl",
+                    config={"displayModeBar": False})
+    st.dataframe(scenario_frame, hide_index=True, key="dated_hedge_scenarios", column_config={
+        name: st.column_config.NumberColumn(format="%.2f")
+        for name in ["日期毛损益（USD）", "日期净损益（USD）"]
+    })
+    st.caption(f"平移为 ±100bp；变陡沿实际期限轴从 {tenors[0]:.6g} 年的 −50bp "
+               f"至 {tenors[-1]:g} 年的 +50bp，变平取反。固定结算日期与权属，"
+               "全量重估毛损益；净损益只扣一次假设成本，不计 carry 或实盘交易收益。")
+
+
 def dated_valuation() -> None:
     """Reprice independent dated cashflows in memory with explicit calendar assumptions."""
     st.subheader("日期化半年付息债估值")
@@ -181,21 +317,60 @@ def dated_valuation() -> None:
     except (OSError, ValueError, TypeError, RuntimeError) as exc:
         st.error(f"日期化配置无法使用：{exc}")
         return
-    synthetic = config["curve"]["source"] == "synthetic"
-    st.caption(f"曲线来源：{config['curve']['source']} · {config['curve']['description']}")
-    if synthetic:
-        st.caption("调整交易日会将合成曲线参考日同步到该日，保持节点利率不变。"
-                   "这是合成日历情景，不会自动获取对应日期的行情。")
+    source = st.selectbox("日期曲线来源", ["config", "treasury"], key="dated_source",
+                          format_func=lambda value: {"config": "使用日期配置中的曲线",
+                                                     "treasury": "Treasury 本地 par 报价"}[value])
+    synthetic = source == "config" and config["curve"]["source"] == "synthetic"
+    if source == "config":
+        st.caption(f"曲线来源：{config['curve']['source']} · {config['curve']['description']}")
+        if synthetic:
+            st.caption("调整交易日会将合成曲线参考日同步到该日，保持节点利率不变。"
+                       "这是合成日历情景，不会自动获取对应日期的行情。")
+        else:
+            st.caption("用户提供曲线的参考日固定，界面不重标日期；更新曲线及日期需修改原配置。")
     else:
-        st.caption("用户提供曲线的参考日固定，界面不重标日期；更新曲线及日期需修改原配置。")
+        raw_path = st.text_input(
+            "Treasury 本地 XML", value=str(PROJECT_DIR / "data/raw/treasury_par.xml"),
+            key="dated_treasury_path", help="相对路径以项目目录为起点；只读取，不自动下载。",
+        )
+        treasury_path = Path(raw_path).expanduser()
+        if not treasury_path.is_absolute():
+            treasury_path = PROJECT_DIR / treasury_path
+        command = (
+            f"uv --directory {shlex.quote(str(PROJECT_DIR))} run --locked bank-risk "
+            f"fetch-treasury --year {parse_date(config['trade_date']).year} "
+            f"--data-path {shlex.quote(str(treasury_path))}"
+        )
+        try:
+            dates = treasury_dates(treasury_path)
+            if not dates:
+                raise ValueError("没有11个选定 par 报价全部完整、有限且非负的观察日")
+        except (OSError, ValueError, TypeError) as exc:
+            st.error(f"日期 Treasury 本地文件无法使用：{exc}")
+            st.caption("请检查本地文件；需要下载时可在终端执行以下指定年份命令。")
+            st.code(command, language="bash")
+            return
     trade_column, lag_column = st.columns(2)
     with trade_column:
-        trade = st.date_input(
-            "交易日 / 曲线参考日", value=parse_date(config["trade_date"]),
-            min_value=date(1901, 1, 1), max_value=date(2199, 12, 31),
-            disabled=not synthetic, key="dated_trade_date",
-            help="交易日须为FederalReserve营业日；不会自动顺延无效交易日。",
-        )
+        if source == "config":
+            trade = st.date_input(
+                "交易日 / 曲线参考日", value=parse_date(config["trade_date"]),
+                min_value=date(1901, 1, 1), max_value=date(2199, 12, 31),
+                disabled=not synthetic, key="dated_trade_date",
+                help="交易日须为FederalReserve营业日；不会自动顺延无效交易日。",
+            )
+        else:
+            preferred = config["trade_date"] if config["trade_date"] in dates else dates[-1]
+            observation = st.selectbox(
+                "Treasury 精确观察日 / 交易日", dates, index=dates.index(preferred),
+                key="dated_treasury_date",
+                help="首次优先配置交易日；若无，默认本地最新完整报价日。之后使用当前明确选择。",
+            )
+            st.caption(f"实际选择：{observation}；本地最新完整报价日：{dates[-1]}。"
+                       "该观察日同时绑定交易日和曲线参考日，不能另行重标日期。")
+            if config["trade_date"] not in dates:
+                st.caption(f"配置交易日 {config['trade_date']} 不在完整报价列表；"
+                           f"首次默认选择本地最新完整日 {dates[-1]}。")
     with lag_column:
         lag = st.number_input(
             "结算滞后（营业日）", min_value=0, max_value=5,
@@ -206,14 +381,35 @@ def dated_valuation() -> None:
         config["trade_date"] = trade.isoformat()
         config["curve"]["reference_date"] = trade.isoformat()
     config["settlement_days"] = lag
+    if "hedging" in config:
+        budget, individual, cost = st.columns(3)
+        settings = config["hedging"]
+        settings["gross_limit"] = budget.number_input(
+            "日期总对冲上限（百万 USD）", min_value=0.0,
+            value=float(settings["gross_limit"]), step=0.25, key="dated_gross_limit",
+        )
+        settings["per_instrument_limit"] = individual.number_input(
+            "日期单工具上限（百万 USD）", min_value=0.0,
+            value=float(settings["per_instrument_limit"]), step=0.25, key="dated_per_instrument_limit",
+        )
+        settings["cost_bps"] = cost.number_input(
+            "日期单次成本假设（bp）", min_value=0.0,
+            value=float(settings["cost_bps"]), step=0.5, key="dated_cost_bps",
+        )
+        st.caption("本页预算与成本仅修改当前日期分析，不写回文件，不改变年度模型或冻结历史结果。")
     try:
-        result = analyze_dated(config)
+        result = (analyze_treasury_dated(config, observation, treasury_path)
+                  if source == "treasury" else analyze_dated(config))
     except (OSError, ValueError, TypeError, RuntimeError, OverflowError) as exc:
         st.error(f"日期化估值未完成：{exc}")
         return
 
     st.write(f"交易日：{result['trade_date']}；结算日：{result['settlement_date']}；"
              f"结算约定：T+{lag}（FederalReserve营业日）。")
+    if source == "treasury":
+        st.caption(f"报价观察日：{result['provenance']['observation_date']}；"
+                   f"曲线参考日：{result['config']['curve']['reference_date']}；"
+                   "来源：Treasury 公开 par 报价，零息曲线按项目模型标定。")
     st.caption("合同计息日不调整；支付日Following，顺延不增加利息。"
                "结算当天及之前支付的现金流不归本次买方。")
     totals = result["totals"]
@@ -226,6 +422,9 @@ def dated_valuation() -> None:
     risk_columns[1].metric("结算全价 DV01（USD/bp）", f"{totals['dv01']:,.2f}")
     st.caption("结算全价 = 结算净价 + 应计利息；参考日现值是买方未来现金流在曲线参考日的现值，"
                "不等于结算日支付金额。DV01固定日期与现金流权属，仅扰动零息曲线。")
+    if source == "treasury":
+        dated_market_curve(result)
+    dated_hedging(result)
     st.subheader("单债报价与金额")
     positions = pd.DataFrame([{
         "日期债券": item["name"], "起息日": item["dated_date"], "合同到期日": item["maturity_date"],
@@ -268,7 +467,7 @@ def dated_valuation() -> None:
         for limitation in result["limitations"]:
             st.markdown(f"- {limitation}")
         st.json({"calendar": result["calendar"], "conventions": result["conventions"],
-                 "provenance": result["provenance"], "curve": result["config"]["curve"]})
+                 "provenance": result["provenance"], "config": result["config"]})
 
 
 def annual_analysis(overview, stress, source_tab, snapshot_summary) -> None:
