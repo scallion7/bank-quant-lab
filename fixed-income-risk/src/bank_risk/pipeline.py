@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
@@ -14,7 +15,8 @@ from .hedging import optimize_hedges
 
 
 def analyze(config: dict, curve: ZeroCurve | None = None, provenance: dict | None = None) -> dict:
-    validate_config(config)
+    config = copy.deepcopy(validate_config(config))
+    provenance = copy.deepcopy(provenance)
     if curve is None:
         if provenance is not None:
             raise ValueError("External provenance requires an explicit curve")

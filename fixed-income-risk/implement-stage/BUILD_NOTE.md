@@ -8,7 +8,7 @@
 | F1 | 曲线、现金流、估值、敏感度与情景 | `uv run pytest tests/test_core.py` | MUST | 通过 |
 | F2 | GSW下载/读取与真实数据分析 | `uv run pytest tests/test_data.py tests/test_pipeline.py` | MUST | 通过 |
 | F3 | 同约束下的三种对冲对照 | `uv run pytest tests/test_hedging.py` | MUST | 通过 |
-| F4 | 本地交互演示与整体复现 | `uv run --locked pytest` | MUST | 待开始 |
+| F4 | 本地交互演示与整体复现 | `uv run --locked pytest` | MUST | 通过 |
 
 ## 执行记录
 
@@ -23,6 +23,9 @@
 - F2：全量70项测试通过；合成和GSW(2026-11-06)均已端到端计算，静态检查通过。真实下载首次403，添加明确客户端User-Agent后成功；有效1–10Y日期13,778条。规范原始文件为data/raw/gsw.csv，数值报告继续覆盖同一路径，无临时残留。
 
 - F3：对冲模块20项专门测试通过；完整91项测试通过，合成与GSW两种CLI路径及静态检查通过。已实现同约束三种对照、净情景损益、成本/融资口径、求解失败与秩诊断；没有对冲优越性或保留历史样本结论。
+
+- F4：Streamlit五项真实交互测试通过，加入两项审计回归后共98项测试通过，Ruff通过；实际本地服务在127.0.0.1:37329启动，首页及health均HTTP200（18501已被其他服务占用，未干预）。GSW CLI重新生成规范结果。
+- 独立复核第1轮：发现输入引用影响结果追溯、损坏CSV未统一报错两项问题，已修复并增加回归。完整原始审计仅保存在SILENT_ASSUMPTION_SWEEP.json；待完成树复核。
 
 ## 后续阶段
 

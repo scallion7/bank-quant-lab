@@ -42,7 +42,7 @@ def _observation_date(value: str) -> str:
     return value
 
 
-def _rows(raw: bytes) -> dict[str, dict[str, str]]:
+def _parse_rows(raw: bytes) -> dict[str, dict[str, str]]:
     """Locate the real CSV header after its preamble and reject ambiguous dates."""
     reader = csv.reader(io.StringIO(raw.decode("utf-8-sig")), strict=True)
     header = next((row for row in reader if row and row[0] == "Date"), None)
@@ -69,6 +69,13 @@ def _rows(raw: bytes) -> dict[str, dict[str, str]]:
             for column, index in indices.items()
         }
     return result
+
+
+def _rows(raw: bytes) -> dict[str, dict[str, str]]:
+    try:
+        return _parse_rows(raw)
+    except csv.Error as exc:
+        raise ValueError(f"Malformed GSW CSV: {exc}") from exc
 
 
 def _rates(row: dict[str, str], observation: str) -> tuple[float, ...]:

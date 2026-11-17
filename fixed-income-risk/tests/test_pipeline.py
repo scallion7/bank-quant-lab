@@ -44,6 +44,17 @@ def test_external_curve_preserves_provenance_and_changes_valuation(config):
         analyze(config, curve)
 
 
+def test_report_retains_inputs_when_callers_mutate_original_objects(config):
+    provenance = {"source": "fixture", "nested": {"date": "2025-01-02"}}
+    curve = ZeroCurve(**config["synthetic_curve"])
+    report = analyze(config, curve, provenance)
+    notional = report["portfolio"]["positions"][0]["notional"]
+    config["bonds"][0]["notional"] *= 2
+    provenance["nested"]["date"] = "changed"
+    assert report["config"]["bonds"][0]["notional"] == notional
+    assert report["provenance"]["nested"]["date"] == "2025-01-02"
+
+
 def test_report_serialization_failure_preserves_previous_file(tmp_path):
     path = tmp_path / "analysis.json"
     path.write_text("previous")
@@ -96,3 +107,21 @@ def test_cli_actual_entry_and_missing_gsw_date_fail_without_fallback(tmp_path):
     assert result.returncode == 2
     assert "--date" in result.stderr
     assert output.read_text() == previous
+
+
+def test_cli_malformed_csv_has_controlled_error_and_preserves_report(tmp_path):
+    path = tmp_path / "broken.csv"
+    header = "Date," + ",".join(f"SVENY{year:02d}" for year in range(1, 11))
+    path.write_text(header + '\n"2026-11-06,4,4,4,4,4,4,4,4,4,4\n')
+    output = tmp_path / "analysis.json"
+    output.write_text("previous report")
+    result = subprocess.run([
+        sys.executable, "-m", "bank_risk.cli", "analyze", "--config",
+        str(ROOT / "configs/demo.json"), "--source", "gsw", "--date", "2026-11-06",
+        "--data-path", str(path), "--output", str(output),
+    ], capture_output=True, text=True, check=False)
+    assert result.returncode == 2
+    assert "分析失败" in result.stderr
+    assert "Malformed GSW CSV" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert output.read_text() == "previous report"
