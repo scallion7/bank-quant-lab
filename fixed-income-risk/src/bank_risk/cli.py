@@ -1,12 +1,14 @@
 """Command line entry point."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
 from .config import load_config
+from .core import ZeroCurve
 from .data import fetch_gsw, load_gsw
-from .pipeline import analyze, write_report
+from .pipeline import analyze, write_report, write_research_report
 
 
 def main() -> None:
@@ -20,10 +22,37 @@ def main() -> None:
     analysis.add_argument("--data-path", type=Path, default=Path("data/raw/gsw.csv"))
     fetch = sub.add_parser("fetch-gsw", help="下载官方拟合零息曲线到唯一原始文件")
     fetch.add_argument("--data-path", type=Path, default=Path("data/raw/gsw.csv"))
+    research = sub.add_parser("research", help="运行冻结协议的保留历史情景研究及性能基准")
+    research.add_argument("--protocol", type=Path, default=Path("configs/research.json"))
+    research.add_argument("--data-path", type=Path, default=Path("data/raw/gsw.csv"))
+    research.add_argument("--output", type=Path, default=Path("reports/analysis.json"))
     args = parser.parse_args()
     try:
         if args.command == "fetch-gsw":
             print(json.dumps(fetch_gsw(args.data_path), ensure_ascii=False, indent=2))
+            return
+        if args.command == "research":
+            from .research import run_research, validate_protocol
+
+            protocol_raw = args.protocol.read_bytes()
+            protocol = validate_protocol(json.loads(protocol_raw))
+            if args.output.exists():
+                previous = json.loads(args.output.read_text(encoding="utf-8"))
+                if not isinstance(previous, dict):
+                    raise ValueError("existing report must be a JSON object")
+                old = previous.get("historical_study")
+                if (old and old["study_id"] == protocol["study_id"]
+                        and old["protocol_sha256"] != hashlib.sha256(protocol_raw).hexdigest()):
+                    raise ValueError("used test protocol changed; use a new, explicitly exploratory study_id")
+            study, benchmark = run_research(args.protocol, args.data_path)
+            config = load_config(args.protocol.resolve().parent.parent / protocol["portfolio_config"])
+            curve = ZeroCurve(study["anchor"]["tenors"], study["anchor"]["zero_rates"])
+            snapshot = analyze(config, curve, {**study["provenance"], "observation_date": study["anchor"]["date"]})
+            write_research_report(study, benchmark, args.output, snapshot)
+            comparison = study["comparisons"]["covariance_vs_parallel"]
+            print(f"已更新 {args.output} 的历史研究和基准；"
+                  f"测试情景={study['coverage']['test']['retained_pairs']}，"
+                  f"主比较RMS差={comparison['delta_rms']:.2f} USD，95%区间={comparison['ci95']}")
             return
         config = load_config(args.config)
         if args.source == "gsw":

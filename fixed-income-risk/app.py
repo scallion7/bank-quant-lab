@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import shlex
 from pathlib import Path
 
@@ -17,6 +18,8 @@ from bank_risk.pipeline import analyze
 PROJECT_DIR = Path(__file__).resolve().parent
 METHODS = {"none": "不对冲", "parallel": "总体 DV01 对冲", "key_rate": "关键期限风险对冲"}
 COLORS = {"none": "#8C98A8", "parallel": "#315C9B", "key_rate": "#147D75"}
+STUDY_METHODS = {**METHODS, "covariance": "训练协方差对冲"}
+STUDY_COLORS = {**COLORS, "covariance": "#B76E26"}
 SCENARIOS = {
     "parallel_up_100bp": "平行上移 100bp",
     "parallel_down_100bp": "平行下移 100bp",
@@ -37,6 +40,132 @@ def chart_layout(figure: go.Figure, y_title: str, x_title: str = "") -> go.Figur
     )
     figure.update_yaxes(zeroline=True, zerolinecolor="#AAB5C2", gridcolor="#E4EAF0")
     return figure
+
+
+def historical_research() -> None:
+    """Read the canonical frozen study, independently of live sidebar settings."""
+    st.subheader("冻结协议下的保留历史研究")
+    st.info("本页读取已保存的研究记录，与当前即时分析快照独立；"
+            "侧栏的曲线来源、观察日、预算和成本不会改变本页结果。")
+    report_path = PROJECT_DIR / "reports/analysis.json"
+    command = f"uv --directory {shlex.quote(str(PROJECT_DIR))} run --locked bank-risk research"
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        if not isinstance(report, dict):
+            raise ValueError("报告顶层必须是对象")
+    except FileNotFoundError:
+        st.info("尚无已保存的历史研究。请先在终端运行研究命令，再刷新页面。")
+        st.code(command, language="bash")
+        return
+    except (OSError, ValueError) as exc:
+        st.warning(f"无法读取已保存的研究记录：{exc}。即时分析仍可使用。")
+        return
+    study = report.get("historical_study")
+    if study is None:
+        st.info("当前报告尚未包含历史研究章节。请运行研究命令，再刷新页面。")
+        st.code(command, language="bash")
+        return
+
+    # Prepare all study views before rendering, so incomplete reports do not
+    # leave a mixture of apparently valid results and failed calculations.
+    try:
+        anchor = study["anchor"]
+        selection = study["selection"]
+        study_id = study["study_id"]
+        anchor_date, anchor_value = anchor["date"], float(anchor["portfolio_value"])
+        selected_alpha = float(selection["selected_alpha"])
+        coverage = pd.DataFrame([{
+            "样本分割": label,
+            "候选相邻日期对": study["coverage"][split]["candidate_pairs"],
+            "保留情景数": study["coverage"][split]["retained_pairs"],
+        } for split, label in (("train", "训练"), ("validation", "验证"), ("test", "测试"))])
+        summary = pd.DataFrame([{
+            "方案": label,
+            "测试情景数": study["main_results"][method]["gross"]["count"],
+            "毛损益 RMS（USD）": study["main_results"][method]["gross"]["rms"],
+            "毛损益标准差（USD）": study["main_results"][method]["gross"]["std"],
+            "净损失95%分位数（USD）": study["main_results"][method]["net"]["loss_quantile_95"],
+            "净最差5%平均损失（USD）": study["main_results"][method]["net"]["tail_mean_loss_95"],
+            "相对总体DV01的RMS下降（%）": (
+                study["main_results"][method]["rms_reduction_vs_parallel_pct"]
+            ),
+        } for method, label in STUDY_METHODS.items()])
+        comparisons = pd.DataFrame([{
+            "比较": f"{STUDY_METHODS[method]} − {METHODS['parallel']}",
+            "角色": role,
+            "RMS差（USD）": study["comparisons"][f"{method}_vs_parallel"]["delta_rms"],
+            "95%区间下界（USD）": study["comparisons"][f"{method}_vs_parallel"]["ci95"][0],
+            "95%区间上界（USD）": study["comparisons"][f"{method}_vs_parallel"]["ci95"][1],
+        } for method, role in (("covariance", "预定主比较"), ("key_rate", "辅助比较"))])
+        annual = study["annual_results"]
+        years = sorted(annual)
+        figure = go.Figure()
+        for method, label in STUDY_METHODS.items():
+            figure.add_trace(go.Scatter(
+                x=years, y=[annual[year][method]["gross"]["rms"] for year in years],
+                name=label, mode="lines+markers",
+                line={"color": STUDY_COLORS[method], "width": 2},
+            ))
+        sensitivity = pd.DataFrame([{
+            "研究总限额（百万 USD）": setting["gross_limit"],
+            "研究成本假设（bp）": setting["cost_bps"],
+            "方案": label,
+            "毛损益 RMS（USD）": setting["methods"][method]["gross"]["rms"],
+            "净最差5%平均损失（USD）": setting["methods"][method]["net"]["tail_mean_loss_95"],
+            "研究单次成本（USD）": setting["methods"][method]["cost"],
+        } for setting in study["sensitivity"] for method, label in STUDY_METHODS.items()])
+    except (KeyError, TypeError, ValueError, IndexError) as exc:
+        st.warning(f"历史研究章节不完整或格式不兼容：{exc}。请检查规范报告。")
+        return
+
+    st.write(f"研究标识：{study_id}；固定估值日：{anchor_date}；"
+             f"固定组合模型价值：{anchor_value:,.2f} USD；验证集选定 α：{selected_alpha:g}。")
+    st.caption("当前修订版 GSW 曲线上的保留历史情景重估；现金流不随情景日期老化，"
+               "不是可交易策略回测。净损益按每个互斥情景扣除一次建仓成本。")
+    st.dataframe(coverage, hide_index=True, key="study_coverage")
+    st.subheader("固定测试集：风险与成本")
+    st.dataframe(summary, hide_index=True, key="study_main_results", column_config={
+        name: st.column_config.NumberColumn(format="%.2f")
+        for name in summary.columns if name not in {"方案", "测试情景数"}
+    })
+    st.subheader("配对区块区间")
+    st.dataframe(comparisons, hide_index=True, key="study_comparisons", column_config={
+        name: st.column_config.NumberColumn(format="%.2f")
+        for name in comparisons.columns if name not in {"比较", "角色"}
+    })
+    st.caption("差值为候选方案减总体 DV01 方案，负值表示候选 RMS 更低。"
+               "区间条件于已固定的训练结果、α 与头寸，不包含训练和参数选择的不确定性；"
+               "辅助比较不能替换预定主比较。")
+    st.subheader("按年度查看失效范围")
+    st.plotly_chart(chart_layout(figure, "毛损益 RMS（USD）", "保留情景年份"),
+                    key="study_annual_rms", config={"displayModeBar": False})
+    st.subheader("预定预算与成本敏感性")
+    st.dataframe(sensitivity, hide_index=True, key="study_sensitivity", column_config={
+        name: st.column_config.NumberColumn(format="%.2f")
+        for name in sensitivity.columns if name != "方案"
+    })
+    st.caption("各预定设置重新求解头寸，保持已选 α 不变；年度及敏感性结果为描述性分析。"
+               "这些研究设置不随侧栏控件变化。")
+    for limitation in study.get("limitations", []):
+        st.markdown(f"- {limitation}")
+    with st.expander("研究来源与验证集选择"):
+        st.json({"provenance": study.get("provenance"), "selection": selection})
+    if report.get("benchmark") is not None:
+        with st.expander("组合总值批量重估性能记录"):
+            st.caption("性能记录对应冻结输入及硬件；组合总值聚合加速不等于逐债明细估值加速。")
+            try:
+                timings = pd.DataFrame([{
+                    "债券数": case["portfolio_size"], "情景数": case["scenario_count"],
+                    "标量中位耗时（ms）": case["timings"]["scalar_end_to_end"]["median_seconds"] * 1000,
+                    "批量中位耗时（ms）": case["timings"]["batch_end_to_end"]["median_seconds"] * 1000,
+                    "含准备时间加速比": case["speedup_scalar_over_batch_end_to_end"],
+                    "最大数值误差（USD）": case["max_absolute_error_usd"],
+                    "容限通过": case["tolerance_passed"],
+                } for case in report["benchmark"]["cases"]])
+                st.dataframe(timings, hide_index=True, key="study_benchmark")
+            except (KeyError, TypeError, ValueError):
+                st.caption("此性能记录没有完整汇总字段，可查看下方原始记录。")
+            st.json(report["benchmark"])
 
 
 def main() -> None:
@@ -124,13 +253,16 @@ def main() -> None:
         st.info(f"曲线来源：GSW 公开拟合数据 · 实际观察日：{provenance['observation_date']}")
 
     risk = result["risk"]
+    st.caption("以下指标属于当前即时分析快照；保留历史研究使用自己的固定估值日与设置。")
     values = st.columns(3)
     values[0].metric("原组合模型价值（USD）", f"{risk['value']:,.2f}")
     values[1].metric("原组合 DV01（USD/bp）", f"{risk['dv01']:,.2f}")
     values[2].metric("平移久期（年）", "未定义" if risk["duration"] is None
                      else f"{risk['duration']:.3f}")
 
-    overview, stress, source_tab = st.tabs(["组合概览", "压力与对冲", "来源与口径"])
+    overview, stress, source_tab, research_tab = st.tabs(
+        ["组合概览", "压力与对冲", "来源与口径", "保留历史研究"]
+    )
     methods = result["hedges"]["methods"]
     tenors = result["curve"]["tenors"]
     with overview:
@@ -244,6 +376,9 @@ def main() -> None:
                    "模拟债券期限为整数1–10年，按付息后估值，允许负利率，不作外推。")
         with st.expander("查看完整输入与来源记录"):
             st.json({"provenance": result["provenance"], "config": result["config"]})
+
+    with research_tab:
+        historical_research()
 
 
 if __name__ == "__main__":

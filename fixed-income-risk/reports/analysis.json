@@ -360,7 +360,9 @@
           "max_constraint_violation": 0.0
         },
         "objective": 0.9999999999999998,
-        "objective_risk_metric": "key_rate"
+        "objective_risk_metric": "key_rate",
+        "risk_scale": 1072.2677825754647,
+        "risk_scale_unit": "USD/bp"
       },
       "parallel": {
         "weights": [
@@ -391,7 +393,9 @@
           "max_constraint_violation": 0.0
         },
         "objective": 0.003878724157706256,
-        "objective_risk_metric": "parallel"
+        "objective_risk_metric": "parallel",
+        "risk_scale": 1941.28100442281,
+        "risk_scale_unit": "USD/bp"
       },
       "key_rate": {
         "weights": [
@@ -422,14 +426,16 @@
           "max_constraint_violation": 1.3877787807814457e-17
         },
         "objective": 0.6099644931254602,
-        "objective_risk_metric": "key_rate"
+        "objective_risk_metric": "key_rate",
+        "risk_scale": 1072.2677825754647,
+        "risk_scale_unit": "USD/bp"
       }
     }
   },
   "limitations": [
     "模拟USD年付息现金流，付息后估值；无实际结算、应计利息及短端外推",
     "瞬时全量重估情景，不是持有期投资收益或真实可执行交易回测",
-    "尚未进行保留历史情景评估，不支持对冲方法跨时期有效性结论",
+    "此章节为单日快照；独立冻结的历史研究（若存在）见historical_study，不由快照配置推断",
     "对冲工具为模型现金流；成本为配置假设；融资现金在瞬时冲击中不变"
   ]
 }

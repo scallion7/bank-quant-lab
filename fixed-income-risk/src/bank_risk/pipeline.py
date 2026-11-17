@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import copy
 import json
+import os
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -74,15 +76,52 @@ def analyze(config: dict, curve: ZeroCurve | None = None, provenance: dict | Non
         "limitations": [
             "模拟USD年付息现金流，付息后估值；无实际结算、应计利息及短端外推",
             "瞬时全量重估情景，不是持有期投资收益或真实可执行交易回测",
-            "尚未进行保留历史情景评估，不支持对冲方法跨时期有效性结论",
+            "此章节为单日快照；独立冻结的历史研究（若存在）见historical_study，不由快照配置推断",
             "对冲工具为模型现金流；成本为配置假设；融资现金在瞬时冲击中不变",
         ],
     }
 
 
 def write_report(report: dict, path: Path | str) -> None:
-    """Replace the one canonical report; serialize first so errors preserve it."""
-    serialized = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    """Update snapshot while preserving independently sourced study sections."""
+    # Validate new content before touching or even interpreting an old report.
+    json.dumps(report, allow_nan=False)
     path = Path(path)
+    output = copy.deepcopy(report)
+    if path.exists():
+        previous = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(previous, dict):
+            raise ValueError("existing canonical report must be a JSON object")
+        for key in ("historical_study", "benchmark"):
+            if key in previous and key not in output:
+                output[key] = previous[key]
+    _atomic_report(output, path)
+
+
+def write_research_report(study: dict, benchmark: dict, path: Path | str, snapshot: dict) -> None:
+    """Update only study sections, retaining any existing independently sourced snapshot."""
+    path = Path(path)
+    output = json.loads(path.read_text(encoding="utf-8")) if path.exists() else copy.deepcopy(snapshot)
+    if not isinstance(output, dict):
+        raise ValueError("existing canonical report must be a JSON object")
+    old = output.get("historical_study")
+    if (old and old["study_id"] == study["study_id"]
+            and old["protocol_sha256"] != study["protocol_sha256"]):
+        raise ValueError("used test protocol changed; use a new, explicitly exploratory study_id")
+    output.update(historical_study=study, benchmark=benchmark)
+    _atomic_report(output, path)
+
+
+def _atomic_report(report: dict, path: Path) -> None:
+    serialized = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(serialized, encoding="utf-8")
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=f".{path.name}.", suffix=".tmp", delete=False) as stream:
+            temporary_path = Path(stream.name)
+            stream.write(serialized)
+        os.replace(temporary_path, path)
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)

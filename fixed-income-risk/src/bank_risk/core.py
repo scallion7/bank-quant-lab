@@ -197,3 +197,118 @@ def scenarios(curve: ZeroCurve) -> dict[str, ZeroCurve]:
         "steepener": curve.shifted(steepener),
         "flattener": curve.shifted(-steepener),
     }
+
+
+@dataclass(frozen=True)
+class PreparedPortfolio:
+    """Reusable cashflow aggregation and interpolation map for one base curve.
+
+    Cashflow amounts are scaled before aggregation to retain finite intermediate
+    values for signed portfolios.  All source payment times are retained even
+    if their net amount is zero: invalid discount factors must not be hidden by
+    cancellation.  Instances are produced by :func:`prepare_portfolio`.
+    """
+
+    curve: ZeroCurve
+    times: tuple[float, ...]
+    scaled_amounts: tuple[float, ...]
+    scaled_absolute_amounts: tuple[float, ...]
+    amount_scale: float
+    lower_indices: tuple[int, ...]
+    upper_indices: tuple[int, ...]
+    upper_weights: tuple[float, ...]
+    source_amounts: tuple[tuple[float, ...], ...]
+
+
+def prepare_portfolio(bonds: Iterable[Bond], curve: ZeroCurve) -> PreparedPortfolio:
+    """Validate every original bond before aggregating its annual cashflows."""
+    positions = _portfolio(bonds)
+    by_bond = []
+    max_maturity = max(bond.maturity for bond in positions)
+    for bond in positions:
+        times, amounts = bond.cashflows()
+        curve.discount(times)  # Check even zero or offsetting source cashflows.
+        padded = np.zeros(max_maturity)
+        padded[:bond.maturity] = amounts
+        by_bond.append(padded)
+    source = np.asarray(by_bond)
+    amount_scale = max(float(np.max(np.abs(source))), 1.0)
+    scaled = source / amount_scale
+    signed_amounts = tuple(fsum(scaled[:, i]) for i in range(max_maturity))
+    absolute_amounts = tuple(fsum(np.abs(scaled[:, i])) for i in range(max_maturity))
+    times = np.arange(1, max_maturity + 1, dtype=float)
+    tenors = np.asarray(curve.tenors)
+    upper = np.searchsorted(tenors, times, side="right")
+    upper = np.clip(upper, 1, len(tenors) - 1)
+    lower = upper - 1
+    weights = (times - tenors[lower]) / (tenors[upper] - tenors[lower])
+    return PreparedPortfolio(
+        curve=curve,
+        times=tuple(times),
+        scaled_amounts=signed_amounts,
+        scaled_absolute_amounts=absolute_amounts,
+        amount_scale=amount_scale,
+        lower_indices=tuple(int(i) for i in lower),
+        upper_indices=tuple(int(i) for i in upper),
+        upper_weights=tuple(float(w) for w in weights),
+        source_amounts=tuple(tuple(float(a) for a in row) for row in source),
+    )
+
+
+def price_prepared(prepared: PreparedPortfolio, shocks_bps: np.ndarray) -> np.ndarray:
+    """Return N portfolio values for an N-by-node matrix of instantaneous shocks.
+
+    This is the same linear-zero-rate model as :class:`ZeroCurve`.  Netting is
+    possible because all instruments are fixed cashflows in the same currency
+    valued on the same curve.  It cannot be reused for optional cashflows or
+    instrument-specific credit curves without changing the model.
+    """
+    if not isinstance(prepared, PreparedPortfolio):
+        raise TypeError("prepared must come from prepare_portfolio")
+    shocks = np.asarray(shocks_bps, dtype=float)
+    if shocks.ndim != 2 or shocks.shape[0] < 1:
+        raise ValueError("shocks must be a nonempty two-dimensional scenario-by-node matrix")
+    if shocks.shape[1] != len(prepared.curve.tenors):
+        raise ValueError("shock width must match the number of curve nodes")
+    if not np.all(np.isfinite(shocks)):
+        raise ValueError("curve shocks must be finite")
+    with np.errstate(over="ignore", invalid="ignore"):
+        node_rates = np.asarray(prepared.curve.rates)[None, :] + shocks * BP
+    if not np.all(np.isfinite(node_rates)):
+        raise ValueError("shifted curve nodes must remain finite")
+    fractions = np.asarray(prepared.upper_weights)[None, :]
+    lower = node_rates[:, prepared.lower_indices]
+    upper = node_rates[:, prepared.upper_indices]
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        rates = lower * (1 - fractions) + upper * fractions
+        discounts = np.exp(-rates * np.asarray(prepared.times)[None, :])
+    if np.any(~np.isfinite(discounts)) or np.any(discounts <= 0):
+        raise ValueError("curve produces non-finite or non-positive discount factors")
+    with np.errstate(over="ignore", invalid="ignore"):
+        values = (discounts @ np.asarray(prepared.scaled_amounts)) * prepared.amount_scale
+        gross_bounds = (
+            discounts @ np.asarray(prepared.scaled_absolute_amounts)
+        ) * prepared.amount_scale
+    # Normally the absolute portfolio bound proves all individual prices finite.
+    # If it overflows, reproduce per-bond validation rather than allowing netting
+    # to hide an invalid individual valuation. This branch is not a fast path.
+    for row_index in np.flatnonzero(~np.isfinite(gross_bounds)):
+        with np.errstate(over="ignore", invalid="ignore"):
+            individual = [float(np.dot(amounts, discounts[row_index]))
+                          for amounts in prepared.source_amounts]
+        for value in individual:
+            _finite_scalar(value, "present value")
+        try:
+            values[row_index] = fsum(individual)
+        except OverflowError as exc:
+            raise ValueError("portfolio value must remain finite") from exc
+    if not np.all(np.isfinite(values)):
+        raise ValueError("portfolio value must remain finite")
+    return np.asarray(values)
+
+
+def batch_portfolio_values(
+    bonds: Iterable[Bond], curve: ZeroCurve, shocks_bps: np.ndarray
+) -> np.ndarray:
+    """End-to-end cashflow preparation and batch repricing, excluding data IO."""
+    return price_prepared(prepare_portfolio(bonds, curve), shocks_bps)

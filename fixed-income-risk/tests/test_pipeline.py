@@ -11,7 +11,7 @@ import pytest
 
 from bank_risk.config import load_config, validate_config
 from bank_risk.core import ZeroCurve
-from bank_risk.pipeline import analyze, write_report
+from bank_risk.pipeline import analyze, write_report, write_research_report
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -61,6 +61,30 @@ def test_report_serialization_failure_preserves_previous_file(tmp_path):
     with pytest.raises(ValueError):
         write_report({"broken": np.nan}, path)
     assert path.read_text() == "previous"
+
+
+def test_snapshot_and_study_updates_preserve_independent_sections(config, tmp_path):
+    path = tmp_path / "analysis.json"
+    snapshot = analyze(config)
+    write_report(snapshot, path)
+    study = {"study_id": "test", "protocol_sha256": "fixed", "value": 1}
+    write_research_report(study, {"value": 2}, path, {})
+    assert json.loads(path.read_text())["portfolio"] == snapshot["portfolio"]
+    changed = copy.deepcopy(snapshot)
+    changed["portfolio"]["name"] = "new snapshot"
+    write_report(changed, path)
+    result = json.loads(path.read_text())
+    assert result["historical_study"] == study
+    assert result["benchmark"] == {"value": 2}
+    assert result["portfolio"]["name"] == "new snapshot"
+    before = path.read_bytes()
+    with pytest.raises(ValueError, match="protocol changed"):
+        write_research_report({**study, "protocol_sha256": "changed"}, {}, path, {})
+    assert path.read_bytes() == before
+    with pytest.raises(ValueError):
+        write_research_report(study, {"value": np.nan}, path, {})
+    assert path.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [path]
 
 
 def test_net_scenario_pnl_subtracts_cost_exactly_once(config):

@@ -31,16 +31,59 @@ def _settings(settings: dict) -> dict[str, float]:
     return parsed
 
 
-def optimize_hedges(
-    bonds: list[Bond], hedge_bonds: list[Bond], curve: ZeroCurve, settings: dict
-) -> dict:
-    """Return unhedged, aggregate-DV01, and node-DV01 model hedge comparisons.
+def _covariance_factor(risk_covariance: np.ndarray, dimension: int) -> np.ndarray:
+    """Return R with R.T @ R = C, apart from tolerance-level PSD clipping."""
+    covariance = np.asarray(risk_covariance)
+    if np.iscomplexobj(covariance):
+        raise ValueError("risk_covariance must be real")
+    try:
+        covariance = np.asarray(covariance, dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("risk_covariance must contain real numbers") from exc
+    if covariance.shape != (dimension, dimension):
+        raise ValueError(f"risk_covariance must have shape ({dimension}, {dimension})")
+    if not np.all(np.isfinite(covariance)):
+        raise ValueError("risk_covariance must be finite")
+    symmetry_tolerance = 1e-10 * max(float(np.max(np.abs(covariance))), 1.0)
+    with np.errstate(over="ignore"):
+        symmetric = np.all(np.abs(covariance - covariance.T) <= symmetry_tolerance)
+    if not symmetric:
+        raise ValueError("risk_covariance must be symmetric")
+    # Average by halves so two large finite symmetric entries cannot overflow.
+    covariance = covariance * 0.5 + covariance.T * 0.5
+    try:
+        eigenvalues, eigenvectors = np.linalg.eigh(covariance)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError("risk_covariance eigendecomposition failed") from exc
+    if not np.all(np.isfinite(eigenvalues)) or not np.all(np.isfinite(eigenvectors)):
+        raise ValueError("risk_covariance eigendecomposition must remain finite")
+    negative_tolerance = 1e-10 * max(float(np.max(np.abs(eigenvalues))), 1.0)
+    if float(eigenvalues.min()) < -negative_tolerance:
+        raise ValueError("risk_covariance must be positive semidefinite")
+    eigenvalues = np.maximum(eigenvalues, 0.0)
+    return np.sqrt(eigenvalues)[:, None] * eigenvectors.T
 
-    For each optimized objective, its initial risk vector is scaled by
-    max(norm(vector), 1 USD/bp).  Node exposures have equal weight.  L2 weight
-    regularization and estimated one-off cost divided by original PV are added.
-    A successful solver status alone does not pass acceptance: all bounds and
-    absolute-notional constraints are independently checked.
+
+def optimize_hedges(
+    bonds: list[Bond], hedge_bonds: list[Bond], curve: ZeroCurve, settings: dict,
+    risk_covariance: np.ndarray | None = None,
+) -> dict:
+    """Compare three default hedges, with an optional covariance-weighted hedge.
+
+    Default objectives scale their risk vector by max(norm(vector), 1 USD/bp).
+    Node exposures have equal weight. If supplied, risk_covariance is an n-by-n
+    covariance matrix of zero-rate changes in bp squared, ordered exactly like
+    curve.tenors. For this extra method, R.T @ R = C, the exposure and hedge
+    matrix are premultiplied by R, and scale=max(norm(R @ exposure), 1 USD).
+    Its squared residual norm is normalized first-order P&L variance, not a
+    subsequent empirical RMS model-selection score. This function neither
+    estimates nor shrinks C, and cannot check how its estimation dates were
+    chosen. Symmetry tolerance is 1e-10 times max(max(abs(C)), 1); eigenvalues
+    down to -1e-10 * max(max(abs(eigenvalues)), 1) are clipped to zero.
+
+    All methods use the same L2 weight regularization, one-off assumed cost
+    divided by original PV, solver and limits. A successful solver status alone
+    does not pass acceptance: bounds and absolute-notional limits are checked.
     """
     parameters = _settings(settings)
     positions = tuple(bonds)
@@ -59,6 +102,10 @@ def optimize_hedges(
 
     exposures = key_rate_dv01(positions, curve)
     matrix = np.column_stack([key_rate_dv01([bond], curve) for bond in instruments])
+    covariance_factor = (
+        _covariance_factor(risk_covariance, len(exposures))
+        if risk_covariance is not None else None
+    )
     hedge_values = np.array([price(bond, curve) for bond in instruments])
     aggregate_risk = parallel_dv01(positions, curve)
     aggregate_hedge_risk = np.array([parallel_dv01([bond], curve) for bond in instruments])
@@ -73,17 +120,25 @@ def optimize_hedges(
     normalized_cost = cost_per_unit / original_value
     ridge = parameters["ridge"]
 
-    def objective_data(method: str) -> tuple[np.ndarray, np.ndarray]:
+    def objective_data(method: str) -> tuple[np.ndarray, np.ndarray, float]:
         if method == "parallel":
             base = np.array([exposures.sum()])
             design = matrix.sum(axis=0, keepdims=True)
+        elif method == "covariance":
+            with np.errstate(over="ignore", invalid="ignore"):
+                base, design = covariance_factor @ exposures, covariance_factor @ matrix
+            if not np.all(np.isfinite(base)) or not np.all(np.isfinite(design)):
+                raise ValueError("covariance-weighted risk must remain finite")
         else:
             base, design = exposures, matrix
-        scale = max(float(np.linalg.norm(base)), 1.0)
-        return base / scale, design / scale
+        with np.errstate(over="ignore", invalid="ignore"):
+            scale = max(float(np.linalg.norm(base)), 1.0)
+        if not np.isfinite(scale):
+            raise ValueError("risk normalization scale must remain finite")
+        return base / scale, design / scale, scale
 
     def summarize(weights: np.ndarray, method: str, solver: dict) -> dict:
-        base, design = objective_data(method)
+        base, design, scale = objective_data(method)
         residual = exposures + matrix @ weights
         gross_units = float(np.abs(weights).sum())
         cost = cost_per_unit * gross_units
@@ -109,7 +164,9 @@ def optimize_hedges(
             "residual_dv01": float(aggregate_risk + aggregate_hedge_risk @ weights),
             "solver": solver,
             "objective": objective,
-            "objective_risk_metric": "parallel" if method == "parallel" else "key_rate",
+            "objective_risk_metric": method if method in {"parallel", "covariance"} else "key_rate",
+            "risk_scale": scale,
+            "risk_scale_unit": "USD" if method == "covariance" else "USD/bp",
         }
 
     def zero_solution(message: str, method: str) -> dict:
@@ -132,13 +189,16 @@ def optimize_hedges(
                                [gross_limit - envelope.sum()]))
 
     methods = {"none": zero_solution("Unhedged baseline; no optimization", "none")}
-    for method in ("parallel", "key_rate"):
+    optimized_methods = ("parallel", "key_rate")
+    if covariance_factor is not None:
+        optimized_methods += ("covariance",)
+    for method in optimized_methods:
         if gross_limit == 0 or cap == 0:
             methods[method] = zero_solution(
                 "Zero notional limit; analytic feasible zero hedge (solver not invoked)", method
             )
             continue
-        base, design = objective_data(method)
+        base, design, _ = objective_data(method)
 
         def objective(vector: np.ndarray) -> float:
             weights, envelope = vector[:count], vector[count:]

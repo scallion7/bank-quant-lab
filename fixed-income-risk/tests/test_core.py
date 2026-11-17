@@ -10,11 +10,14 @@ import QuantLib as ql
 from bank_risk.core import (
     Bond,
     ZeroCurve,
+    batch_portfolio_values,
     key_rate_dv01,
     parallel_dv01,
     portfolio_risk,
     portfolio_value,
+    prepare_portfolio,
     price,
+    price_prepared,
     scenarios,
 )
 
@@ -194,3 +197,78 @@ def test_unrepresentable_discount_factor_rejected():
         ZeroCurve((1, 10), (-1e6, -1e6)).discount([1])
     with pytest.raises(ValueError):
         ZeroCurve((1, 10), (1e6, 1e6)).discount([1])
+
+
+def test_batch_coupon_portfolio_matches_scalar_for_sparse_noninteger_nodes():
+    curve = ZeroCurve((0.5, 1.5, 3.5, 7.5, 10.5), (0.01, 0.02, 0.035, 0.025, 0.04))
+    bonds = [Bond("long", 7, 0.04, 1_200_000), Bond("short", 3, 0.06, -600_000),
+             Bond("zero", 10, 0, 200_000)]
+    shocks = np.random.default_rng(123).normal(0, 50, size=(30, 5))
+    expected = [portfolio_value(bonds, curve.shifted(row)) for row in shocks]
+    prepared = prepare_portfolio(bonds, curve)
+    np.testing.assert_allclose(price_prepared(prepared, shocks), expected, rtol=1e-12, atol=1e-7)
+    np.testing.assert_allclose(batch_portfolio_values(bonds, curve, shocks), expected,
+                               rtol=1e-12, atol=1e-7)
+
+
+def test_batch_zero_coupon_matches_closed_form_under_node_shocks(flat):
+    bonds = [Bond("zero", 5, 0, 1_000_000)]
+    shocks = np.array([[0] * 6, [100] * 6, [-200] * 6])
+    expected = 1_000_000 * np.exp(-np.array([0.04, 0.05, 0.02]) * 5)
+    np.testing.assert_allclose(batch_portfolio_values(bonds, flat, shocks), expected, atol=1e-7)
+
+
+def test_batch_aggregation_retains_offsetting_cashflow_dates(flat):
+    bonds = [Bond("long", 10, 0.04, 1_000_000), Bond("short", 10, 0.04, -1_000_000)]
+    prepared = prepare_portfolio(bonds, flat)
+    assert prepared.times == tuple(range(1, 11))
+    np.testing.assert_array_equal(price_prepared(prepared, np.zeros((2, 6))), [0, 0])
+    with pytest.raises(ValueError, match="discount factors"):
+        price_prepared(prepared, np.full((1, 6), 1e8))
+
+
+def test_batch_rejects_original_out_of_range_cashflows_even_when_net_zero():
+    curve = ZeroCurve((2, 10), (0.04, 0.04))
+    bonds = [Bond("long", 10, 0, 100), Bond("short", 10, 0, -100)]
+    with pytest.raises(ValueError, match="extrapolation"):
+        prepare_portfolio(bonds, curve)
+
+
+@pytest.mark.parametrize("shocks", [[], [0, 0], [[0, 0]], [[0, 0, 0, 0, 0, np.nan]],
+                                     [[0, 0, 0, 0, 0, np.inf]]])
+def test_batch_rejects_missing_or_nonfinite_scenario_matrix(flat, shocks):
+    prepared = prepare_portfolio([Bond("zero", 5, 0, 100)], flat)
+    with pytest.raises(ValueError):
+        price_prepared(prepared, shocks)
+
+
+def test_batch_does_not_mutate_input_shocks_or_prepared_data(flat):
+    bonds = [Bond("bond", 3, 0.04, 100)]
+    prepared = prepare_portfolio(bonds, flat)
+    shocks = np.zeros((2, 6))
+    first = price_prepared(prepared, shocks)
+    np.testing.assert_array_equal(shocks, 0)
+    shocks[1] = 100
+    second = price_prepared(prepared, shocks)
+    assert first[0] == second[0]
+    assert second[1] < first[1]
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        prepared.amount_scale = 0
+
+
+def test_batch_netting_does_not_hide_individual_valuation_overflow():
+    curve = ZeroCurve((1, 10), (0, 0))
+    bonds = [Bond("long", 10, 0, 1e308), Bond("short", 10, 0, -1e308)]
+    prepared = prepare_portfolio(bonds, curve)
+    with pytest.raises(ValueError, match="present value"):
+        price_prepared(prepared, [[-1000, -1000]])
+    with pytest.raises(ValueError, match="present value"):
+        portfolio_value(bonds, curve.shifted(-1000))
+
+
+def test_batch_large_aggregate_cashflow_still_prices_when_discounted_value_is_finite():
+    curve = ZeroCurve((1, 10), (0.2, 0.2))
+    bonds = [Bond("a", 10, 0, 1e308), Bond("b", 10, 0, 1e308)]
+    actual = batch_portfolio_values(bonds, curve, [[0, 0]])[0]
+    assert np.isfinite(actual)
+    assert actual == pytest.approx(portfolio_value(bonds, curve), rel=1e-12)

@@ -161,3 +161,128 @@ def test_invalid_instruments_and_nonpositive_original_value_are_rejected(curve, 
         optimize_hedges([asset], [hedge, hedge], curve, settings)
     with pytest.raises(ValueError):
         optimize_hedges([Bond("negative", 5, 0.04, -100)], [hedge], curve, settings)
+
+
+def test_covariance_is_opt_in_and_identity_matches_equal_node_risk(curve, settings):
+    assets = [Bond("asset-3", 3, 0.04, 1_500_000), Bond("asset-7", 7, 0.035, 1_000_000)]
+    hedges = [Bond("hedge-2", 2, 0.04, 1_000_000), Bond("hedge-10", 10, 0.04, 1_000_000)]
+    settings.update(cost_bps=4, ridge=0.0001)
+    default = optimize_hedges(assets, hedges, curve, settings)
+    weighted = optimize_hedges(assets, hedges, curve, settings, risk_covariance=np.eye(10))
+    assert set(default["methods"]) == {"none", "parallel", "key_rate"}
+    assert set(weighted["methods"]) == {"none", "parallel", "key_rate", "covariance"}
+    for name in default["methods"]:
+        assert weighted["methods"][name] == default["methods"][name]
+    covariance = weighted["methods"]["covariance"]
+    equal_node = weighted["methods"]["key_rate"]
+    np.testing.assert_allclose(covariance["weights"], equal_node["weights"], rtol=1e-8, atol=1e-8)
+    assert covariance["objective"] == pytest.approx(equal_node["objective"], abs=1e-12)
+    assert covariance["objective_risk_metric"] == "covariance"
+    assert covariance["risk_scale_unit"] == "USD"
+    assert equal_node["risk_scale_unit"] == "USD/bp"
+
+
+@pytest.mark.parametrize("cross_covariance", [-1.2, 1.2])
+def test_non_diagonal_covariance_gives_analytic_cross_tenor_hedge(settings, cross_covariance):
+    curve = ZeroCurve((1, 2), (0.04, 0.04))
+    assets = [Bond("asset", 1, 0, 1_000_000)]
+    hedges = [Bond("hedge", 2, 0, 1_000_000)]
+    covariance = np.array([[4.0, cross_covariance], [cross_covariance, 1.0]])
+    result = optimize_hedges(assets, hedges, curve, settings, covariance)
+    method = result["methods"]["covariance"]
+    # k=(a,0), H=(0,b)^T: h*=-C21*a/(C22*b), with unconstrained optimum.
+    a = price(assets[0], curve) * np.sinh(1e-4)
+    b = price(hedges[0], curve) * np.sinh(2e-4)
+    expected = -cross_covariance * a / b
+    assert method["weights"] == pytest.approx([expected], abs=2e-7)
+    assert result["methods"]["key_rate"]["weights"] == pytest.approx([0], abs=1e-10)
+    residual = np.asarray(method["residual_key_rate_dv01"])
+    analytic_variance = a**2 * (4 - cross_covariance**2)
+    assert residual @ covariance @ residual == pytest.approx(analytic_variance, rel=1e-8)
+    assert method["risk_scale"] == pytest.approx(2 * a, rel=1e-9)
+    assert method["objective"] == pytest.approx(analytic_variance / (4 * a**2), rel=1e-8)
+
+
+@pytest.mark.parametrize("covariance,error", [
+    (np.eye(9), "shape"),
+    (np.ones(10), "shape"),
+    (np.eye(10) + np.diag(np.ones(9), 1), "symmetric"),
+    (np.diag([1.0] * 9 + [-0.1]), "positive semidefinite"),
+    (np.diag([1.0] * 9 + [np.nan]), "finite"),
+    (np.diag([1.0] * 9 + [np.inf]), "finite"),
+    (np.eye(10, dtype=complex) * (1 + 1j), "real"),
+])
+def test_invalid_covariance_rejected_before_optimization(curve, settings, covariance, error):
+    assets = [Bond("asset", 5, 0.04, 1_000_000)]
+    hedges = [Bond("hedge", 5, 0.04, 1_000_000)]
+    with patch("bank_risk.hedging.minimize") as optimizer:
+        with pytest.raises(ValueError, match=error):
+            optimize_hedges(assets, hedges, curve, settings, covariance)
+    optimizer.assert_not_called()
+
+
+def test_rank_deficient_psd_covariance_accepts_perfectly_correlated_risk(settings):
+    curve = ZeroCurve((1, 2), (0.04, 0.04))
+    assets = [Bond("asset", 1, 0, 1_000_000)]
+    hedges = [Bond("hedge", 2, 0, 1_000_000)]
+    covariance = np.ones((2, 2))
+    result = optimize_hedges(assets, hedges, curve, settings, covariance)
+    method = result["methods"]["covariance"]
+    k = key_rate_dv01(assets, curve)
+    h = key_rate_dv01(hedges, curve)
+    assert method["weights"] == pytest.approx([-k[0] / h[1]], abs=1e-7)
+    assert method["objective"] < 1e-12
+
+
+def test_covariance_clips_only_tolerance_level_negative_eigenvalues(settings):
+    curve = ZeroCurve((1, 2), (0.04, 0.04))
+    assets = [Bond("asset", 1, 0, 1_000_000)]
+    hedges = [Bond("hedge", 2, 0, 1_000_000)]
+    nearly_psd = np.diag([1.0, -5e-11])
+    clipped = np.diag([1.0, 0.0])
+    approximate = optimize_hedges(assets, hedges, curve, settings, nearly_psd)["methods"]["covariance"]
+    exact = optimize_hedges(assets, hedges, curve, settings, clipped)["methods"]["covariance"]
+    assert approximate == exact
+    with pytest.raises(ValueError, match="positive semidefinite"):
+        optimize_hedges(assets, hedges, curve, settings, np.diag([1.0, -2e-10]))
+
+
+@pytest.mark.parametrize("gross_limit,individual_limit", [(0.3, 0.2), (0, 0.2), (0.3, 0)])
+def test_covariance_obeys_same_caps_and_charges_same_one_off_cost(
+    curve, settings, gross_limit, individual_limit
+):
+    settings.update(gross_limit=gross_limit, per_instrument_limit=individual_limit,
+                    cost_bps=10, ridge=0.0001)
+    assets = [Bond("asset", 7, 0.04, 2_000_000)]
+    hedges = [Bond("hedge-2", 2, 0.04, 1_000_000), Bond("hedge-7", 7, 0.04, 1_000_000)]
+    covariance = np.eye(10) + np.ones((10, 10))
+    result = optimize_hedges(assets, hedges, curve, settings, covariance)
+    for method in result["methods"].values():
+        weights = np.asarray(method["weights"])
+        assert np.abs(weights).sum() <= gross_limit + 1e-6
+        assert np.abs(weights).max() <= individual_limit + 1e-6
+        assert method["cost"] == pytest.approx(method["gross_notional"] * 10e-4)
+        market_value = sum(weight * price(bond, curve) for weight, bond in zip(weights, hedges))
+        assert market_value + method["cash_position"] + method["cost"] == pytest.approx(0, abs=1e-8)
+    method = result["methods"]["covariance"]
+    residual = np.asarray(method["residual_key_rate_dv01"])
+    weights = np.asarray(method["weights"])
+    expected = (residual @ covariance @ residual / method["risk_scale"]**2
+                + settings["ridge"] * (weights @ weights)
+                + method["cost"] / portfolio_value(assets, curve))
+    assert method["objective"] == pytest.approx(expected, abs=1e-10)
+    if gross_limit == 0 or individual_limit == 0:
+        assert method["weights"] == [0, 0]
+        assert method["solver"]["iterations"] == 0
+    else:
+        assert method["cost"] > 0
+
+
+def test_covariance_cost_penalty_changes_optimum(curve, settings):
+    assets = [Bond("asset", 5, 0.04, 1_000_000)]
+    hedges = [Bond("hedge", 5, 0.04, 1_000_000)]
+    free = optimize_hedges(assets, hedges, curve, settings, np.eye(10))["methods"]["covariance"]
+    settings["cost_bps"] = 100
+    costly = optimize_hedges(assets, hedges, curve, settings, np.eye(10))["methods"]["covariance"]
+    assert abs(costly["weights"][0]) < abs(free["weights"][0])
+    assert costly["cost"] > free["cost"]
