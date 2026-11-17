@@ -51,7 +51,7 @@ ASK=never，effort=balanced，assurance=draft；Base commit及语义先记录于
 | D1 | 常规半年日程、营业日与应计 | `uv run --locked pytest tests/test_dated.py` | 通过 |
 | D2 | 日期贴现、净/全价与风险、参照校验 | `uv run --locked pytest tests/test_dated.py tests/test_dated_pipeline.py` | 通过 |
 | D3 | 第五页交互及章节隔离 | `uv run --locked pytest` | 通过 |
-| D4 | 独立审阅、实测与文档收尾 | `uv run --locked ruff check src tests app.py` | 待执行 |
+| D4 | 独立审阅、实测与文档收尾 | `uv run --locked ruff check src tests app.py` | 通过 |
 
 ### 执行记录
 
@@ -63,6 +63,8 @@ ASK=never，effort=balanced，assurance=draft；Base commit及语义先记录于
 - D4实测：真实规范报告由AppTest加载，5个页面/5个图，日期金额与CLI一致，前后报告字节保持。直接将除dated_bonds以外的全部字段与阶段Base commit的报告比对，完全一致；没有重新运行历史测试或覆盖旧研究来源。
 - 本地Streamlit在127.0.0.1:45525启动，绕开环境代理后health与首页均HTTP200；检查结束已停止该子进程，没有后台常驻或外网部署。
 - 独立假设审阅第1轮：未报告计算bug，发现“允许零票息、拒绝负票息”的产品边界未明确写入账本（semantic_undeclared=1）。已补A-037及README，算法/报告数值不变；原始审阅只追加到现有SILENT_ASSUMPTION_SWEEP.json的dated_bonds_review，进行第2轮复核。
+- 第2轮已确认A-037与代码/测试一致，semantic_undeclared=0、stale_rows=0、未报告剩余bug；same-family/provisional，不作整体正确性或生产认证。完整原始回复只保存在 [SILENT_ASSUMPTION_SWEEP.json](SILENT_ASSUMPTION_SWEEP.json) 的dated_bonds_review。
+- D0–D4的MUST验收全部通过，无存活占位；阶段功能、234项检查与实际来源边界见README。日期模块只增加独立章节，没有产生重复报告或新研究快照。最后两轮只修改说明，已通过的计算/界面代码未再变化。
 
 ## 后续待研究（第三阶段之后）
 

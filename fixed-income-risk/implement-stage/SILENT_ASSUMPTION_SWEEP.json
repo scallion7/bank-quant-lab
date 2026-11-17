@@ -20,14 +20,18 @@
     "reviewer_model": "gpt-6-astra",
     "review_independence": "same-family",
     "acceptance_status": "provisional",
-    "state": "in_progress",
+    "state": "completed",
     "rounds": [
       {
         "round": 1,
         "raw_response": "{\n  \"undeclared\": [\n    {\n      \"site\": \"src/bank_risk/dated.py:95；tests/test_dated.py:72,150；implement-stage/ASSUMPTIONS.md:A-025\",\n      \"decision\": \"日期债允许零票息，但拒绝任何负票息；coupon_rate 必须为有限非负数。\",\n      \"why_it_matters\": \"这是产品支持范围的金融语义选择。规格和 A-025 声明正面值、固定票息，却未声明票息符号限制。定向检查确认 coupon_rate=-0.01 被拒绝，0 和 0.04 被接受。建议在 A-025 补充“票息率非负，允许零票息”；无需改变现有算法。\",\n      \"class\": \"semantic\"\n    }\n  ],\n  \"stale_rows\": [],\n  \"semantic_undeclared\": 1,\n  \"bugs\": [],\n  \"verdict\": \"gaps\",\n  \"examined\": [\n    \"审阅范围：4c0c93c36cf51c31d6df91e19c17a5a8d6a422df..a18436a。\",\n    \"已阅读 SPEC.md、ASSUMPTIONS.md、BUILD_NOTE.md、README.md，以及新增日期模块、配置、CLI、报告写入、Streamlit 页面、依赖和相关测试。\",\n    \"核对到期日锚定、EOM、常规期应计、FederalReserve 结算和支付、同日权属、贴现比、净全价、DV01 与压力重估。\",\n    \"uv run --locked pytest -q tests/test_dated.py tests/test_dated_pipeline.py 通过。\",\n    \"内存重算 dated_bonds 与规范报告逐字段一致；基线报告已有所有顶层章节保持不变，唯一新增章节为 dated_bonds。\",\n    \"只读审查，未改文件，未重跑历史研究或性能基准。未发现本次范围内改变金融含义的具体计算错误。\",\n    \"same-family/provisional：本结果不是整体正确性认证。\"\n  ]\n}"
+      },
+      {
+        "round": 2,
+        "raw_response": "{\n  \"undeclared\": [],\n  \"stale_rows\": [],\n  \"semantic_undeclared\": 0,\n  \"bugs\": [],\n  \"verdict\": \"provisional\",\n  \"examined\": [\n    \"第二轮审阅范围：4c0c93c36cf51c31d6df91e19c17a5a8d6a422df..179dcb2，结合第一轮已完成的整体代码审查。\",\n    \"逐项检查 a18436a..179dcb2：仅修改文档和现有审计记录，计算代码、测试、配置、依赖及规范数值报告均未改变。\",\n    \"第一轮唯一未声明语义已由 A-037 明确记录：coupon_rate 须有限且非负，允许零票息、拒绝负票息；与 dated.py:95 及既有测试一致。\",\n    \"README 同步说明票息率边界，并区别于曲线允许负利率；假设编号引用更新至 A-037。BUILD_NOTE 明确这是审阅后补记，没有宣称该条在实现前已冻结。\",\n    \"未发现剩余未声明语义、与代码不符的账本选择或改变金融含义的具体计算错误。\",\n    \"本轮只读，未修改文件，未重跑历史研究、性能基准或未改变代码的测试。\",\n    \"same-family/provisional：未发现问题仅限此次审阅范围，不构成整体正确性认证。\"\n  ]\n}"
       }
     ],
-    "semantic_undeclared": 1,
+    "semantic_undeclared": 0,
     "remaining_reported_bugs": 0
   }
 }
