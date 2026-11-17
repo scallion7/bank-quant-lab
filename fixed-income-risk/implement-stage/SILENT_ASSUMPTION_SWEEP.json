@@ -1,0 +1,18 @@
+{
+  "review_independence": "same-family",
+  "acceptance_status": "provisional",
+  "state": "completed",
+  "rounds": [
+    {
+      "round": 1,
+      "raw_response": "{\n  \"undeclared\": [],\n  \"stale_rows\": [],\n  \"semantic_undeclared\": 0,\n  \"verdict\": \"gaps\",\n  \"bugs\": [\n    {\n      \"site\": \"src/bank_risk/pipeline.py:59-60\",\n      \"decision\": \"返回结果直接引用调用者的 config 和 provenance。\",\n      \"why_it_matters\": \"调用者后续修改输入会改写已有结果的输入记录，却不更新估值，破坏 A-012 的结果追溯。\",\n      \"reproduction\": \"config=load_config('configs/demo.json'); report=analyze(config); config['bonds'][0]['notional']=2000000。实际 report['config']['bonds'][0]['notional'] 为 2000000，但 report['portfolio']['positions'][0]['notional'] 仍为 1000000，估值未变。外部 provenance 字典也存在相同别名问题。\",\n      \"fix\": \"返回结果时复制输入配置和来源元数据，使其保留本次计算的输入。\"\n    },\n    {\n      \"site\": \"src/bank_risk/data.py:47-58; src/bank_risk/cli.py:39\",\n      \"decision\": \"严格 CSV 解析可能抛出 csv.Error，但 CLI 未捕获该类型。\",\n      \"why_it_matters\": \"损坏的本地文件或下载内容绕过统一失败处理，产生 traceback；不会进入预期的中文诊断和退出码 2 路径。\",\n      \"reproduction\": \"将 Path.read_bytes 模拟为合法 Date/SVENY01…SVENY10 表头，下一行使用未闭合引号：\\\"2026-11-06,4,4,4,4,4,4,4,4,4,4。调用 main()，argv 为 bank-risk analyze --source gsw --date 2026-11-06。实测抛出未捕获的 _csv.Error: unexpected end of data。\",\n      \"fix\": \"在数据解析边界将 csv.Error 转为带上下文的 ValueError，供 CLI 和界面共用。\"\n    }\n  ],\n  \"examined\": [\n    \"范围依据：git ls-files 与当前工作树文件列表；未使用不存在的 base diff\",\n    \"implement-stage/SPEC.md\",\n    \"implement-stage/ASSUMPTIONS.md\",\n    \"implement-stage/BUILD_NOTE.md\",\n    \"pyproject.toml\",\n    \"configs/demo.json\",\n    \"README.md\",\n    \"src/bank_risk/__init__.py\",\n    \"src/bank_risk/config.py\",\n    \"src/bank_risk/core.py\",\n    \"src/bank_risk/data.py\",\n    \"src/bank_risk/hedging.py\",\n    \"src/bank_risk/pipeline.py\",\n    \"src/bank_risk/cli.py\",\n    \"tests/test_core.py\",\n    \"tests/test_data.py\",\n    \"tests/test_hedging.py\",\n    \"tests/test_pipeline.py\",\n    \"app.py：检查时不存在\",\n    \".streamlit/config.toml：检查时不存在\",\n    \"同模型家族局部复核；未据此确认整体正确性或生产可用性\"\n  ]\n}"
+    },
+    {
+      "round": 2,
+      "raw_response": "{\n  \"undeclared\": [],\n  \"stale_rows\": [],\n  \"semantic_undeclared\": 0,\n  \"verdict\": \"provisional\",\n  \"bugs\": [],\n  \"examined\": [\n    \"范围依据：fixed-income-risk 下 git ls-files、git diff a5feb69..893811e 及当前工作树差异\",\n    \"implement-stage/SPEC.md\",\n    \"implement-stage/ASSUMPTIONS.md\",\n    \"implement-stage/BUILD_NOTE.md\",\n    \"README.md\",\n    \"pyproject.toml\",\n    \".python-version\",\n    \"uv.lock：依赖声明与包来源元数据\",\n    \"configs/demo.json\",\n    \"reports/analysis.json\",\n    \"src/bank_risk/__init__.py\",\n    \"src/bank_risk/config.py\",\n    \"src/bank_risk/core.py\",\n    \"src/bank_risk/data.py\",\n    \"src/bank_risk/hedging.py\",\n    \"src/bank_risk/pipeline.py\",\n    \"src/bank_risk/cli.py\",\n    \"app.py\",\n    \".streamlit/config.toml\",\n    \"tests/test_core.py\",\n    \"tests/test_data.py\",\n    \"tests/test_hedging.py\",\n    \"tests/test_pipeline.py\",\n    \"tests/test_app.py\",\n    \"首轮输入引用问题已重新复现核验：修改原配置及嵌套 provenance 后，结果保留计算时输入\",\n    \"首轮损坏 CSV 问题已重新复现核验：CLI 返回退出码 2 和明确诊断，无未捕获 csv.Error\",\n    \"本轮未识别出需报告的剩余问题；同模型家族有限复核不能确认整体正确性或生产可用性\"\n  ]\n}"
+    }
+  ],
+  "reviewer_model": "gpt-6-astra",
+  "remaining_reported_bugs": 0,
+  "semantic_undeclared": 0
+}

@@ -6,7 +6,7 @@
 
 | 子项目 | 目标 | 状态 |
 |---|---|---|
-| [fixed-income-risk](fixed-income-risk/README.md) | 固收估值、期限风险、受约束对冲与情景验证 | 优先开发，具体功能与验收见子项目 |
+| [fixed-income-risk](fixed-income-risk/README.md) | 固收估值、期限风险、受约束对冲与情景验证 | 首个可运行版本完成，98项测试通过；继续深化 |
 | [credit-risk](credit-risk/README.md) | 贷款时间数据、风险建模、跨期验证与监控 | 后续研究 |
 | [asset-liability](asset-liability/README.md) | 合同现金流、期限错配、经济价值与净利息收入 | 后续研究 |
 
