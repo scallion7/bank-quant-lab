@@ -1,0 +1,120 @@
+"""Independent date entry, monetary identities and canonical section isolation."""
+
+import copy
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from bank_risk.config import load_config, load_dated_config, validate_dated_config
+from bank_risk.dated_pipeline import analyze_dated
+from bank_risk.pipeline import analyze, write_dated_report, write_report, write_research_report
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def config():
+    return load_dated_config(ROOT / "configs/dated_bonds.json")
+
+
+def test_prices_accrual_entitlements_and_pv_times_are_distinct(config):
+    report = analyze_dated(config)
+    assert report["status"] == "calculated"
+    assert report["settlement_date"] == "2026-11-16"
+    totals = report["totals"]
+    assert totals["dirty_value"] == pytest.approx(totals["clean_value"] + totals["accrued_interest"])
+    assert totals["valuation_pv"] == pytest.approx(
+        totals["dirty_value"] * report["settlement_discount_factor"])
+    assert totals["valuation_pv"] < totals["dirty_value"]
+    for item in report["positions"]:
+        assert item["dirty_price"] == pytest.approx(item["clean_price"] + item["accrued_per_100"])
+        assert item["dirty_value"] == pytest.approx(item["dirty_price"] * item["notional"] / 100)
+        assert sum(cf["settlement_pv"] for cf in item["cashflows"]) == pytest.approx(item["dirty_value"])
+        assert all(cf["included"] == (cf["payment_date"] > report["settlement_date"])
+                   for cf in item["cashflows"])
+    coupon = next(cf for cf in report["positions"][0]["cashflows"]
+                  if cf["accrual_end"] == "2026-11-15")
+    assert coupon["payment_date"] == report["settlement_date"]
+    assert not coupon["included"]
+    assert report["positions"][0]["accrued_interest"] > 0  # new contractual period
+
+
+def test_fixed_date_curve_risk_matches_reruns_and_snapshot_is_detached(config):
+    report = analyze_dated(config)
+    down, up = copy.deepcopy(config), copy.deepcopy(config)
+    down["curve"]["rates"] = [v - 0.0001 for v in config["curve"]["rates"]]
+    up["curve"]["rates"] = [v + 0.0001 for v in config["curve"]["rates"]]
+    lower, higher = analyze_dated(down), analyze_dated(up)
+    assert report["totals"]["dv01"] == pytest.approx(
+        (lower["totals"]["dirty_value"] - higher["totals"]["dirty_value"]) / 2, abs=1e-6)
+    assert lower["totals"]["accrued_interest"] == higher["totals"]["accrued_interest"]
+    assert report["scenarios"][0]["settlement_pnl"] < 0 < report["scenarios"][1]["settlement_pnl"]
+    config["bonds"][0]["notional"] *= 2
+    config["curve"]["rates"][0] = 100
+    assert report["config"]["bonds"][0]["notional"] == 1_000_000
+    assert report["config"]["curve"]["rates"][0] != 100
+
+
+@pytest.mark.parametrize("field,value", [("settlement_days", True), ("settlement_days", 6),
+                                         ("currency", "CNY"), ("trade_date", "2026-11-14")])
+def test_invalid_dated_inputs_rejected(config, field, value):
+    config[field] = value
+    with pytest.raises(ValueError):
+        validate_dated_config(config)
+
+
+def test_source_date_and_short_end_never_silently_substituted(config):
+    config["curve"]["source"] = "gsw"
+    with pytest.raises(ValueError, match="short end"):
+        analyze_dated(config)
+    config["curve"]["source"] = "provided"
+    config["curve"]["reference_date"] = "2026-11-12"
+    with pytest.raises(ValueError, match="reference_date"):
+        analyze_dated(config)
+    config["curve"]["reference_date"] = config["trade_date"]
+    config["curve"]["tenors"] = [1, 10]
+    config["curve"]["rates"] = [0.04, 0.04]
+    with pytest.raises(ValueError):
+        analyze_dated(config)
+
+
+def test_all_three_writers_preserve_independent_sections(config, tmp_path):
+    path = tmp_path / "analysis.json"
+    snapshot = analyze(load_config(ROOT / "configs/demo.json"))
+    write_report(snapshot, path)
+    study = {"study_id": "fixture", "protocol_sha256": "fixed"}
+    write_research_report(study, {"case": "fixture"}, path, {})
+    dated = analyze_dated(config)
+    write_dated_report(dated, path)
+    write_report(snapshot, path)
+    write_research_report(study, {"case": "fixture"}, path, {})
+    result = json.loads(path.read_text())
+    assert result["dated_bonds"] == dated
+    assert result["historical_study"] == study
+    assert result["portfolio"] == snapshot["portfolio"]
+    before = path.read_bytes()
+    with pytest.raises(ValueError):
+        write_dated_report({"value": float("nan")}, path)
+    assert path.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_dated_cli_entry_and_failure_preserve_report(config, tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(config))
+    output = tmp_path / "analysis.json"
+    command = [sys.executable, "-m", "bank_risk.cli", "dated", "--config", str(path),
+               "--output", str(output)]
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(output.read_text())["dated_bonds"]["status"] == "calculated"
+    before = output.read_bytes()
+    config["trade_date"] = "2026-11-14"
+    path.write_text(json.dumps(config))
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 2
+    assert "Traceback" not in result.stderr
+    assert output.read_bytes() == before

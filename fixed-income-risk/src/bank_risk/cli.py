@@ -38,10 +38,14 @@ def main() -> None:
     args = parser.parse_args()
     try:
         if args.command == "dated":
-            # PLACEHOLDER: D0 wiring only; financial implementation lands at D1/D2.
-            section = {"status": "spine_only", "description": "日期模块入口已连接，尚未进行金融计算"}
+            from .config import load_dated_config
+            from .dated_pipeline import analyze_dated
+
+            section = analyze_dated(load_dated_config(args.config))
             write_dated_report(section, args.output)
-            print(f"已写入 {args.output} 的日期模块入口；尚无计算结果")
+            print(f"已更新 {args.output} 的日期化估值；结算日={section['settlement_date']}，"
+                  f"结算全价金额={section['totals']['dirty_value']:,.2f} USD，"
+                  f"应计利息={section['totals']['accrued_interest']:,.2f} USD")
             return
         if args.command == "fetch-gsw":
             print(json.dumps(fetch_gsw(args.data_path), ensure_ascii=False, indent=2))

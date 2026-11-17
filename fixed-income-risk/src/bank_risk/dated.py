@@ -18,6 +18,8 @@ from numbers import Integral, Real
 
 import QuantLib as ql
 
+from .core import ZeroCurve
+
 
 def _date(value: date, label: str) -> date:
     if type(value) is not date or not 1901 <= value.year <= 2199:
@@ -182,3 +184,82 @@ def accrued_interest(bond: DatedBond, day: date) -> float:
     if not math.isfinite(amount):
         raise ValueError("accrued interest must remain finite")
     return amount
+
+
+@dataclass(frozen=True)
+class DateCurve:
+    """A calendar reference date for continuous zero rates on ACT/365F times."""
+
+    reference_date: date
+    zero_curve: ZeroCurve
+
+    def __post_init__(self) -> None:
+        _date(self.reference_date, "curve reference_date")
+        if not isinstance(self.zero_curve, ZeroCurve):
+            raise TypeError("zero_curve must be a ZeroCurve")
+
+    def discount_date(self, day: date) -> float:
+        """Discount a covered future date, with D(reference_date)=1 exactly."""
+        day = _date(day, "discount date")
+        if day < self.reference_date:
+            raise ValueError("discount date is before the curve reference_date")
+        if day == self.reference_date:
+            return 1.0
+        time = (day - self.reference_date).days / 365.0
+        return float(self.zero_curve.discount(time))
+
+
+def _finite_amount(value: float, label: str) -> float:
+    if not math.isfinite(value):
+        raise ValueError(f"{label} must remain finite")
+    return float(value)
+
+
+def value_dated_bond(bond: DatedBond, curve: DateCurve, settlement: date) -> dict:
+    """Price buyer-entitled payments at settlement and at curve reference time.
+
+    Payments on settlement are excluded explicitly. Contractual accrual remains
+    independent of that entitlement rule and of payment-day adjustment. Quotes
+    are per 100 face; value and accrued-interest fields are USD.
+    """
+    if not isinstance(bond, DatedBond) or not isinstance(curve, DateCurve):
+        raise TypeError("bond and curve must be DatedBond and DateCurve objects")
+    settlement = _date(settlement, "settlement date")
+    # These zero-lag calls validate business days without moving either date.
+    settlement_date(curve.reference_date, 0)
+    settlement_date(settlement, 0)
+    if not bond.dated_date <= curve.reference_date <= settlement < bond.maturity_date:
+        raise ValueError("require dated_date <= reference_date <= settlement < maturity_date")
+    settlement_df = curve.discount_date(settlement)
+    if not math.isfinite(settlement_df) or settlement_df <= 0:
+        raise ValueError("settlement discount factor must be finite and positive")
+    cashflows, present_values, settlement_values = [], [], []
+    for flow in dated_cashflows(bond):
+        included = flow["payment_date"] > settlement
+        payment_df = curve.discount_date(flow["payment_date"]) if included else None
+        if included:
+            reference_pv = _finite_amount(flow["total_amount"] * payment_df, "cashflow present value")
+            settlement_pv = _finite_amount(reference_pv / settlement_df, "cashflow settlement value")
+            present_values.append(reference_pv)
+            settlement_values.append(settlement_pv)
+        else:
+            settlement_pv = 0.0
+        cashflows.append({**flow, "included": included, "discount_factor": payment_df,
+                          "settlement_pv": settlement_pv})
+    try:
+        dirty = _finite_amount(math.fsum(settlement_values), "dirty settlement value")
+        reference_pv = _finite_amount(math.fsum(present_values), "valuation present value")
+    except OverflowError as exc:
+        raise ValueError("aggregate present value must remain finite") from exc
+    accrued = accrued_interest(bond, settlement)
+    clean = _finite_amount(dirty - accrued, "clean settlement value")
+
+    def quote(amount: float) -> float:
+        return _finite_amount((amount / bond.notional) * 100.0, "price per 100 face")
+
+    return {
+        "dirty_value": dirty, "clean_value": clean, "accrued_interest": accrued,
+        "dirty_price": quote(dirty), "clean_price": quote(clean),
+        "accrued_per_100": quote(accrued), "valuation_pv": reference_pv,
+        "settlement_discount_factor": settlement_df, "cashflows": cashflows,
+    }
