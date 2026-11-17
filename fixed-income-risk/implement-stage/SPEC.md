@@ -43,3 +43,17 @@ Outputs: 仍只更新analysis.json/dated_bonds；记录原始par、研究零息�
 Success: `bank-risk fetch-treasury --year 2026`，`bank-risk dated --source treasury --date 2026-11-13`，完整pytest/Ruff，第五页市场数据切换和对冲对照。
 
 Scope: 官方报价驱动的模型曲线，不还原官方monotone-convex零息曲线；短端采用明确转换/延伸约定。共享数值优化器，年度/日期估值各自生成风险矩阵。暂无实券执行、融资动态、CMT报价冲击后重标定风险或新的历史策略有效性结论。
+
+## 第五、六阶段：报价风险与首个正式展示版
+
+Target: 用户要求完成后续开发，形成首个正式展示版本；按已商定边界交付固收，ALM/信用风险在首版后独立开展。
+
+Base commit: `d988f3d76ead0f351b6245ee25e7bd02b96f9f9d`。
+
+Inputs: 既有Treasury par和精确日期、日期资产/工具；离线演示使用明确人工par。原GSW、冻结历史研究与性能数据不变。
+
+Outputs: 唯一analysis.json的dated_bonds新增quote_analysis，含报价DV01、曲线Jacobian交叉校验、步长稳定性、同约束报价对冲及短端假设压力。第五页同源展示；demo内存演示不写结果，CLI版本1.0.0，现有README含演示与可核验简历说明。
+
+Success: `uv run --locked bank-risk dated --source treasury --date 2026-11-13 --quote-risk`、完整pytest/Ruff、离线demo、临时干净环境锁定安装和相同命令、本地界面验证。
+
+Scope: 固定日期的模型报价风险、±25bp未观测1日锚点假设压力；不扩展产品/实券/动态收益回测，不重新解释旧研究。源码提供CI配置，本轮不声称远程CI执行或发布。

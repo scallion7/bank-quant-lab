@@ -103,3 +103,21 @@ ASK=never、effort=balanced、assurance=draft；Base b8b3272。沿用单份规�
 ## 阻碍
 
 暂无。
+
+## 首个正式展示版本开发
+
+Base d988f3d；ASK=never、effort=balanced、assurance=draft；5个MUST阶段、每阶段最多5次修复、假设审阅最多2轮。复用现有par构建、日期定价、数值求解器、原子报告与第五页。语义A-051–062先于实现记录。
+
+| 阶段 | 功能 | 验收命令 | 状态 |
+|---|---|---|---|
+| V0 | 报价风险入口到规范章节 | `uv run --locked bank-risk dated --source treasury --date 2026-11-13 --quote-risk` | 待执行 |
+| V1 | 报价差分、曲线传导与短端压力基础 | `uv run --locked pytest tests/test_quote_risk.py tests/test_treasury.py` | 待执行 |
+| V2 | 报价对冲、报告及界面整合 | `uv run --locked pytest` | 待执行 |
+| V3 | 离线demo、版本与交付检查 | `uv run --locked bank-risk demo` | 待执行 |
+| V4 | 干净环境、实际数据、独立审阅与首版 | `uv run --locked ruff check src tests app.py` | 待执行 |
+
+### 执行记录
+
+### 首版后的独立开发
+
+ALM、信用风险、国内实券接入按既有研究入口推进；不作为本轮固收首版的隐含完成内容。

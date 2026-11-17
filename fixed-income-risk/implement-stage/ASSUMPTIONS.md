@@ -79,3 +79,22 @@ A-031/A-032的原合成曲线及无对冲状态是第三阶段边界；本阶段
 | A-050 | 日期结果与控件接口 | positions和totals增加key_rate_dv01数组，按有效config.curve.tenors排列；可选hedging保留共享求解结果并含单位工具unit_positions；每个压力情景含各方案hedge_results的gross_pnl/net_pnl。无对冲配置不输出hedging。界面默认配置来源；切换Treasury后优先选配置交易日，若无则显式显示本地最新完整报价日，不按最近日期静默替代CLI请求 | interface | default |
 
 具体配置可改变债券面值、票息、期限、风险预算和成本；改变以上语义需先更新本表。文件布局与变量命名不作为金融假设重复记录。
+
+## 首个正式展示版约定（实现前记录）
+
+A-045的零息风险仍保留，新增报价风险使用独立字段；A-039的基线不改变，短端假设压力单列。
+
+| ID | 未确定的问题 | 本轮选择 | Class | Source |
+|---|---|---|---|---|
+| A-051 | 首版交付范围 | 完成固收第五/六阶段，形成1.0.0研究展示版；ALM及信用风险为之后独立子项目。只本地提交/版本标签与CI源码，不远程发布或部署 | interface | default |
+| A-052 | 报价风险对象 | 同日11个par CMT小数输入逐节点扰动后完整重标定，日期/权属/面值固定，资产与每百万面值工具均用结算全价。报价DV01为−dP/dq×1bp，单位USD/bp；不与12个zero节点风险混列，原zero分析保持 | semantic | default |
+| A-053 | 差分边界和步长 | 主步长1bp，诊断步长0.5和0.1bp；每个节点若q>=h用中心差分，否则用二阶前向(3P0−4P(q+h)+P(q+2h))/(2h_bp)，逐节点记录模板。平移报价风险独立同法计算，任一报价不足h即全向量前向；不截负报价、不填0，不因失败切换模板 | semantic | default |
+| A-054 | 曲线传导验证 | J[j,i]=dz_j/dq_i，12×11无量纲，同模板步长；以现金流解析zero节点一阶风险×J核对直接重标定报价DV01。记录绝对/相对误差及小步长稳定性，不强求浮点误差严格单调；价格重标定沿用A-041容限，失败报错保留旧报告 | semantic | default |
+| A-055 | 报价对冲 | 共享solve_hedges，报价节点等权、原限额/岭项/成本；none/parallel/key_rate三个方案分别标识为报价口径。parallel目标仍为报价节点风险之和，报告独立全报价平移DV01；不据单日比较宣称历史有效性 | semantic | default |
+| A-056 | 报价重估情景 | 小扰动验证用全节点+1bp及期限轴−1到+1bp；压力用全节点±25bp与期限轴−25到+25bp及其反向。保持基准头寸不再优化、cash不变，gross全量重估、net扣一次成本；若情景产生负par，标为unavailable并说明、无损益数字，不截断冲击 | semantic | default |
+| A-057 | 短端假设压力 | 基线1日zero=1月zero，另设1日锚点spread=−25/+25bp，1月及以后节点/原始par不变，1日至1月线性zero，负zero允许；0日至首节点按原日期覆盖约定。仍核对原11报价重定价。此为未观测短端假设压力，不是新增报价或三套官方曲线 | semantic | default |
+| A-058 | 模型压力比较口径 | 同一资产/工具/约束/成本，在每个锚点假设下重算价值、风险及报价口径对冲；同时报告基准头寸固定时的无成本模型价值差与重新优化的头寸/剩余风险。模型差不是时间损益，不把调仓或成本变动混成收益 | semantic | default |
+| A-059 | 入口与schema | dated新增--quote-risk，仅source=treasury可用；analyze_treasury_dated新增include_quote_risk=False保留旧调用。结果嵌套dated_bonds.quote_analysis，基准报价/配置/来源引用同章节，不复制完整现金流/原始文件。UI第五页显式勾选后计算，预算仅作用本页；失败不得展示旧报价计算 | interface | default |
+| A-060 | 离线演示与版本 | demo读取既有模拟组合、使用明确人工平坦4% par向量，内存运行年度/日期/报价流程，stdout摘要而不写报告或网络下载。--version、安装元数据及页面版本一致为1.0.0。保留旧报告章节原engine_version，不能改写为新版本成果 | interface | default |
+| A-061 | 展示交付和依赖 | 继续同一计算库供CLI/Streamlit调用，不另建HTTP服务；新增GitHub Actions源码只做锁定安装、Ruff、离线tests与demo。临时环境复现后删除；README作为唯一演示/简历说明，引用既有证据，不新增报告格式 | interface | default |
+| A-062 | 证据与研究边界 | 原13个顶层字段除dated_bonds外逐字段保留；不重跑历史研究/benchmark，不再选参数。已用测试区间不重新称未使用；新报价/短端结果只支持同日模型分析。版本升级不代表生产或跨模型认证 | semantic | default |

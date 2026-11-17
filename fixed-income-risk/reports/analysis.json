@@ -12147,6 +12147,10 @@
           ]
         }
       ]
+    },
+    "quote_analysis": {
+      "status": "spine_only",
+      "description": "报价分析入口已连接，尚未计算"
     }
   }
 }

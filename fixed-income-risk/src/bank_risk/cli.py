@@ -41,6 +41,7 @@ def main() -> None:
     dated.add_argument("--source", choices=["config", "treasury"], default="config")
     dated.add_argument("--date", help="Treasury精确观察日，同时作为日期化交易日")
     dated.add_argument("--treasury-path", type=Path, default=Path("data/raw/treasury_par.xml"))
+    dated.add_argument("--quote-risk", action="store_true", help="重标定报价风险和短端假设分析，仅Treasury")
     args = parser.parse_args()
     try:
         if args.command == "fetch-treasury":
@@ -53,10 +54,15 @@ def main() -> None:
             from .dated_pipeline import analyze_dated, analyze_treasury_dated
 
             config = load_dated_config(args.config)
+            if args.quote_risk and args.source != "treasury":
+                raise ValueError("--quote-risk requires --source treasury")
             if args.source == "treasury":
                 if args.date is None:
                     raise ValueError("--source treasury requires an exact --date")
                 section = analyze_treasury_dated(config, args.date, args.treasury_path)
+                if args.quote_risk:
+                    # PLACEHOLDER: V1/V2 replace this status with calibrated quote analysis.
+                    section["quote_analysis"] = {"status": "spine_only", "description": "报价分析入口已连接，尚未计算"}
             else:
                 if args.date is not None:
                     raise ValueError("--date is only valid with --source treasury")
