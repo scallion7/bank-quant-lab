@@ -1,0 +1,32 @@
+{
+  "benchmark_id": "dated-repricing-v1",
+  "reference_date": "2026-11-13",
+  "settlement_days": 1,
+  "portfolio_sizes": [10, 50, 150],
+  "scenario_count": 32,
+  "repetitions": 3,
+  "warmups": 1,
+  "seed": 20261117,
+  "scenario_shock_bps": 50.0,
+  "risk_bump_bps": 1.0,
+  "chunk_size": 16,
+  "value_atol": 0.000001,
+  "value_rtol": 0.000000000001,
+  "risk_atol": 0.00001,
+  "risk_rtol": 0.00000001,
+  "jacobian_atol": 0.0000000001,
+  "jacobian_rtol": 0.0000000001,
+  "par_rates": {
+    "BC_1MONTH": 0.038,
+    "BC_2MONTH": 0.0382,
+    "BC_3MONTH": 0.0385,
+    "BC_4MONTH": 0.0387,
+    "BC_6MONTH": 0.039,
+    "BC_1YEAR": 0.0395,
+    "BC_2YEAR": 0.04,
+    "BC_3YEAR": 0.0405,
+    "BC_5YEAR": 0.041,
+    "BC_7YEAR": 0.042,
+    "BC_10YEAR": 0.043
+  }
+}

@@ -144,9 +144,11 @@ ALM、信用风险、国内实券接入按既有研究入口推进；不作为�
 | 阶段 | 功能 | 验收命令 | 状态 |
 |---|---|---|---|
 | C0 | 任务执行入口到唯一SQLite结果、旧报告并发保护 | `uv run --locked pytest tests/test_jobs.py::test_spine_runs_existing_dated_calculation_to_one_durable_result tests/test_pipeline.py` | 通过：14项 |
-| C1 | 实券复核、共享现金流、日期批量定价 | `uv run --locked pytest tests/test_auctions.py tests/test_cashflows.py tests/test_compiled.py` | 实现中 |
-| C2 | 跨日现金账簿与资产负债模型 | `uv run --locked pytest tests/test_lifecycle.py tests/test_alm.py` | 实现中 |
+| C1 | 实券复核、共享现金流、日期批量定价 | `uv run --locked pytest tests/test_auctions.py tests/test_cashflows.py tests/test_compiled.py` | 通过 |
+| C2 | 跨日现金账簿与资产负债模型 | `uv run --locked pytest tests/test_lifecycle.py tests/test_alm.py` | 通过 |
 | C3 | 可靠任务、日期性能、CLI与界面 | `uv run --locked pytest` | 实现中 |
 | C4 | 正式结果、独立审阅、干净环境与文档 | `uv run --locked ruff check src tests app.py` | 待验收 |
 
 C0已用实际日期估值跑通 submit→spawn进程→事务结果提交→只读结果；临时DB由测试清理。原JSON写入改为稳定目录inode锁，覆盖读取/合并/替换，保留独立未知章节，fsync文件与目录。当前Ruff通过；不将这一纵向检查等同于全部故障恢复验收。
+
+C1/C2：与C0及旧pipeline累计213项测试通过。三次官方拍卖六位clean/五位AI精确匹配，raw SHA见唯一原始文件；新compiled逐债路径与原日期/报价风险等价。现金流层支持到期顺延应收，生命周期日账与ALM均已从配置贯通。性能协议configs/dated_benchmark.json先提交冻结，再正式测时；小规模测试属于实现校验，不是正式速度结论。
