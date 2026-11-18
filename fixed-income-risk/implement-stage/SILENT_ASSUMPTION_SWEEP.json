@@ -189,5 +189,88 @@
         "raw_response": "{\n  \"undeclared\": [],\n  \"stale_rows\": [],\n  \"semantic_undeclared\": 0,\n  \"verdict\": \"provisional\",\n  \"bugs\": [],\n  \"verification\": [\n    \"复核 ccab288..cd760d4 及规范文档 QR1–QR8；新增细化规则和配置取舍与实现一致。\",\n    \"首轮同名产品复现输入通过估值及实际展示函数，生成 9 个唯一列；原页面碰撞问题已解决。\",\n    \"只读执行平滑收敛、持续振荡两项细化检查，均通过；未修改文件或正式结果。\"\n  ]\n}"
       }
     ]
+  },
+  "alm_management_review": {
+    "base_commit": "4d9d2d895763bb8951256636b154250382469942",
+    "review_independence": "same-family",
+    "acceptance_status": "provisional",
+    "rounds": [
+      {
+        "review_independence": "same-family",
+        "acceptance_status": "provisional",
+        "reviewed_diff": "4d9d2d895763bb8951256636b154250382469942..9111190",
+        "undeclared": [
+          {
+            "site": "fixed-income-risk/src/bank_risk/alm_attribution.py:121",
+            "decision": "对照 beta 必须在 [0,1]，且不得与原 beta 重复；底层 NMD 投影仅要求 beta 非负，允许大于 1。",
+            "why_it_matters": "MG2 未声明对照范围缩窄到不超过完全传导。现有账簿可以表达超过完全传导的行为，但此研究入口拒绝该敏感性配置。用现有测试输入设置 betas=[1.1] 已复现拒绝；ALD-A05 的范围声明针对参数拟合，不能自动覆盖此独立对照任务。",
+            "class": "semantic"
+          },
+          {
+            "site": "fixed-income-risk/src/bank_risk/alm_rollforward.py:51",
+            "decision": "实际流水要求 date <= known_on < 次月月初，额外禁止 known_on 早于生效日。",
+            "why_it_matters": "MG7 和使用说明仅声明月末结账前可得，未说明实际 known_on 必须表示生效后的确认时间。把示例首笔实际重定价的 known_on 改为 2026-05-30、生效日保持 2026-06-16，会报错。应声明该时间字段的含义及下界，避免外部台账用事先通知日导入时发生契约歧义。",
+            "class": "interface"
+          }
+        ],
+        "stale_rows": [],
+        "semantic_undeclared": 1,
+        "verdict": "gaps",
+        "bugs": [],
+        "verification": {
+          "passed": "直接执行现有 5 个纯内存管理研究测试及 7 个事件拒绝案例，全部通过；另复现上述两处输入边界。",
+          "assessment": "未发现已复现的默认计算路径缺陷。月度归因对账、单因素配对、限额解析案例、最小面值并列处理和跨月实际状态承接均通过本次核验。",
+          "read_only": "未修改文件或规范数据库；结束时 git status --short 为空。"
+        }
+      },
+      {
+        "review_independence": "same-family",
+        "acceptance_status": "provisional",
+        "reviewed_diff": "4d9d2d895763bb8951256636b154250382469942..09f2c1d",
+        "undeclared": [],
+        "stale_rows": [
+          {
+            "rows": [
+              "MG2",
+              "MG7"
+            ],
+            "issue": "两行新增的输入边界说明来自首轮 sweep，但来源仍仅标 default。应注明本轮补记来源为 sweep；现有行为说明与代码一致。"
+          }
+        ],
+        "semantic_undeclared": 0,
+        "bugs": [],
+        "verdict": "gaps",
+        "checks": {
+          "resolved": [
+            "候选 beta=1.1 可完成对照，仍保持单因素配对及收入对账。",
+            "实际重定价 known_on 提前到 2026-05-30 后结果与原示例完全一致；不会自动进入月初预测。",
+            "晚于当月结账的实际事件仍被拒绝。"
+          ],
+          "executed": "2 个修正相关纯内存测试及 7 个原有事件拒绝案例全部通过。",
+          "remaining": "仅有账本来源标记问题；本轮未发现未声明语义或可复现计算缺陷。",
+          "read_only": "未写文件或数据库，git status --short 为空。"
+        }
+      },
+      {
+        "review_independence": "same-family",
+        "acceptance_status": "provisional",
+        "reviewed_diff": "4d9d2d895763bb8951256636b154250382469942..1440074",
+        "undeclared": [],
+        "stale_rows": [],
+        "semantic_undeclared": 0,
+        "bugs": [],
+        "verdict": "provisional",
+        "checks": {
+          "resolved": [
+            "候选 beta 超过 1 的边界已修正，并通过 beta=1.1 对照及收入对账。",
+            "提前通知的实际事件可按生效日入账，结果保持一致；月初预测仍仅使用符合条件的计划。",
+            "MG2、MG7 已注明边界经首轮 sweep 复核并修订，来源记录问题已解决。"
+          ],
+          "executed": "上一轮执行的 2 个修正相关纯内存测试和 7 个事件拒绝案例全部通过。1440074 相对已验证提交仅修改上述两行来源说明，因此未重复运行数值测试。",
+          "assessment": "未发现剩余未声明假设、过时账本条目或可复现缺陷；同家族审阅仅提供 provisional 结论。",
+          "read_only": "未修改文件或数据库；最终 git status --short 为空。"
+        }
+      }
+    ]
   }
 }
