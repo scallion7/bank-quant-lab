@@ -98,11 +98,13 @@ def _prepare(book, swap, market, groups):
     paths = _index_paths(book.get("index_paths"), as_of)
     mode = book.get("behavior_mode", "dynamic")
 
-    def evaluate(dc):
-        value = _evaluate_book(book, contracts, specs, dc, dc, paths, horizon, mode)
+    def evaluate(dc, *, projection=None, detailed=False):
+        pc = dc if projection is None else projection
+        value = _evaluate_book(book, contracts, specs, dc, pc, paths, horizon, mode,
+                               trace_bridges=detailed)
         rows, unhedged = _book_values(value, as_of, horizon)
-        leg = value_fr007(contract, dc, dc, fixings)
-        reference = quantlib_reference(contract, dc, dc, fixings)
+        leg = value_fr007(contract, dc, pc, fixings)
+        reference = quantlib_reference(contract, dc, pc, fixings)
         error = abs(leg["npv"] - reference["npv"])
         if not math.isfinite(error) or error > 1e-7 + 1e-10 * contract["notional"]:
             raise ValueError("FR007 hedge NPV differs from QuantLib")
@@ -110,6 +112,8 @@ def _prepare(book, swap, market, groups):
         whole = np.add(unhedged, hedge)
         amounts = np.array([*rows, hedge, unhedged, whole])
         residual = check_attribution(amounts)
+        if detailed:
+            return amounts, value, leg
         return amounts, residual, error
 
     return curve, diagnostic, evaluate, products, quotes, fixings, evidence

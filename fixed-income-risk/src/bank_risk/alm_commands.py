@@ -21,7 +21,8 @@ from .cashflows import exact_keys
 
 CONFIGS = {"alm_study": "study.json", "alm_behavior_validation": "behavior_validation.json",
            "alm_fr007": "fr007_contract.json", "alm_benchmark": "benchmark.json",
-           "alm_import": "book.json", "alm_quote_risk": "quote_risk.json"}
+           "alm_import": "book.json", "alm_quote_risk": "quote_risk.json", "alm_attribution": "quote_risk.json"}
+QUOTE_TASKS = {"alm_quote_risk", "alm_attribution"}
 COMMANDS = {name.replace("_", "-"): name for name in CONFIGS}
 COMMANDS.update({name: None for name in ("alm-inputs", "fetch-alm-fixings", "alm-compare", "alm-replay")})
 
@@ -81,7 +82,7 @@ def prepare_payload(task, *, config_path=None, data_path=None, controls=None, in
         raise ValueError("principal controls apply only to alm-import")
     path = Path(config_path or Path("../asset-liability/configs") / CONFIGS[task]).resolve()
     config = json.loads(path.read_text(encoding="utf-8"))
-    if task == "alm_quote_risk":
+    if task in QUOTE_TASKS:
         if data_path is not None:
             raise ValueError("quote risk uses the market and fixing store declared by its inputs")
         payload = _quote_payload(config, path.parent, input_sha)
@@ -119,7 +120,7 @@ def validate_payload(task, payload):
         raise ValueError("ALM delivery requires a registered task and config object")
     config = payload["config"]
     expected = {"config"}
-    if task == "alm_quote_risk":
+    if task in QUOTE_TASKS:
         exact_keys(config, {"book", "swap", "product_groups"}, set(), "quote risk inputs")
         if not all(isinstance(value, dict) for value in config.values()):
             raise ValueError("quote risk expects book, swap and product_groups objects")
@@ -162,11 +163,16 @@ def execute(task, payload):
         from .alm_market import load_cny_market
 
         market = load_cny_market(read_bound_input(payload["market_input"]))
-    if task == "alm_quote_risk":
+    if task in QUOTE_TASKS:
         from .alm_quote_risk import analyze_quote_risk
 
         fixing = _verified_fixings(payload, config["swap"])
-        result = analyze_quote_risk(config["book"], config["swap"], market, config["product_groups"])
+        if task == "alm_attribution":
+            from .alm_attribution import analyze_attribution
+
+            result = analyze_attribution(config["book"], config["swap"], market, config["product_groups"])
+        else:
+            result = analyze_quote_risk(config["book"], config["swap"], market, config["product_groups"])
         result["provenance"]["fixing_raw_sha256"] = fixing["sha256"]
         return result
     if task == "alm_study":

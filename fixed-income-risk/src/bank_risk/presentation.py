@@ -253,6 +253,7 @@ def _alm_research(store):
     tasks = {
         "alm_study": ("EVE–NII 专题研究", "alm-study"),
         "alm_quote_risk": ("人民币整本 FR007 报价风险", "alm-quote-risk"),
+        "alm_attribution": ("逐月经营收入归因", "alm-attribution"),
         "alm_behavior_validation": ("行为参数与时间验证", "alm-behavior-validation"),
         "alm_fr007": ("FR007 合同独立核验", "alm-fr007"),
         "alm_benchmark": ("ALM 规模与资源测量", "alm-benchmark"),
@@ -302,6 +303,18 @@ def _alm_research_result(task, result):
         selected = next(p for p in result["products"] if p["product"] == name)
         st.dataframe(pd.DataFrame(selected["predictions"]), hide_index=True, key="alm_behavior_predictions")
         st.caption("参数在训练期冻结；敏感性结果用于解释，不回选模型。单池流失估计不识别核心/非核心结构。")
+    elif task == "alm_attribution":
+        selected = st.selectbox("报价期限与方向", [f"{s['quote_tenor']} {s['shift_bps']:+}bp"
+                                                for s in result["scenarios"]], key="alm_income_shock")
+        scenario = next(s for s in result["scenarios"] if f"{s['quote_tenor']} {s['shift_bps']:+}bp" == selected)
+        source = st.selectbox("收入来源", ["合计", "原合同", "续作", "桥接", "互换"], key="alm_income_source")
+        fields = {"原合同": "original", "续作": "replacement", "桥接": "bridge", "互换": "swap"}
+        frame = pd.DataFrame(scenario["months"])
+        frame["贡献"] = frame[list(fields.values())].sum(axis=1) if source == "合计" else frame[fields[source]]
+        matrix = frame.pivot(index="month_start", columns="product", values="贡献")
+        st.caption("各月为估值日锚定的应计区间。表内金额为冲击减基准的人民币元。")
+        st.dataframe(matrix, key="alm_income_months")
+        st.dataframe(pd.DataFrame(scenario["annual"]), hide_index=True, key="alm_income_year")
     elif task == "alm_quote_risk":
         st.caption(f"{result['as_of']} 收盘 · 合成账簿叠加一笔固定持仓互换。"
                    "按报价重标定贴现与投影曲线，已知 fixing 和未来 LPR 路径固定。")

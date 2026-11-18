@@ -181,6 +181,7 @@ def constant_balance_projection(
     *,
     borrowing_rate: float,
     lending_rate: float,
+    trace_bridges: bool = False,
 ) -> dict:
     """Compute incremental NII for immediate, like-for-like principal replacement.
 
@@ -245,7 +246,7 @@ def constant_balance_projection(
             enqueue(index, flow)
 
     new_flows = [[] for _ in parsed]
-    bridge_flows = []
+    bridge_flows, bridge_detail = [], []
     events, ledger, cashflows = [], [], []
     returned, replaced = [0.0] * len(parsed), [0.0] * len(parsed)
     while queue:
@@ -287,6 +288,8 @@ def constant_balance_projection(
             bridge = ScheduledCashflow(start, payment, payment, interest, 0)
             bridge_side = "expense" if product["side"] == "asset" else "income"
             bridge_flows.append((bridge_side, bridge))
+            if trace_bridges:
+                bridge_detail.append({"product": product["name"], "side": bridge_side, **bridge.as_dict()})
             recognized = interest_accrual((bridge,), as_of, horizon)
             bridge_signed += recognized * (-1 if bridge_side == "expense" else 1)
         returned[index] = finite_sum((returned[index], amount), "cumulative runoff")
@@ -333,6 +336,7 @@ def constant_balance_projection(
         offset += 1
     totals = interest_totals(as_of, horizon)
     return {
+        **({"bridge_cashflows": bridge_detail} if trace_bridges else {}),
         "mode": "constant_balance_sheet", "horizon_end": horizon.isoformat(),
         "replacement_timing": "unadjusted accrual_end; explicit bridge until actual payment",
         "borrowing_rate": borrowing, "lending_rate": lending, **totals,

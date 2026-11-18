@@ -425,7 +425,7 @@ def _nmd_specs(config):
     return result
 
 
-def _renewals(config, contracts, specs, rows, curve, projection, paths, horizon, behavior_mode):
+def _renewals(config, contracts, specs, rows, curve, projection, paths, horizon, behavior_mode, *, trace_bridges=False):
     from .alm_behavior import constant_balance_projection, project_nmd
 
     settings = config["balance_sheet"]
@@ -474,10 +474,11 @@ def _renewals(config, contracts, specs, rows, curve, projection, paths, horizon,
     products = [{"name": row["name"], "side": row["side"], "opening_principal": row["accruing_principal"],
                  "flows": _flows_from_rows(row["remaining_cashflows"])} for row in rows]
     return constant_balance_projection(products, curve.reference_date, horizon, new_business,
-                                        borrowing_rate=settings["borrowing_rate"], lending_rate=settings["lending_rate"])
+                                        borrowing_rate=settings["borrowing_rate"], lending_rate=settings["lending_rate"],
+                                        trace_bridges=trace_bridges)
 
 
-def _evaluate_book(config, contracts, specs, curve, projection, paths, horizon, behavior_mode):
+def _evaluate_book(config, contracts, specs, curve, projection, paths, horizon, behavior_mode, *, trace_bridges=False):
     from .alm_behavior import project_nmd
 
     if behavior_mode not in ("fixed", "dynamic"):
@@ -501,7 +502,8 @@ def _evaluate_book(config, contracts, specs, curve, projection, paths, horizon, 
     base, monthly = _aggregate(rows), _monthly_totals(rows)
     result = {"base": base, "contracts": rows, "monthly": monthly}
     if "balance_sheet" in config:
-        operating = _renewals(config, contracts, specs, rows, curve, projection, paths, horizon, behavior_mode)
+        operating = _renewals(config, contracts, specs, rows, curve, projection, paths, horizon, behavior_mode,
+                             trace_bridges=trace_bridges)
         operating["nii_12m"] = finite_sum((base["nii_12m"], operating["incremental_nii"]), "operating NII")
         for current, runoff in zip(operating["monthly"], monthly, strict=True):
             current["nii"] = finite_sum((runoff["nii"], current["incremental_nii"]), "operating monthly NII")
