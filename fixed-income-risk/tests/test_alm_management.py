@@ -39,3 +39,25 @@ def test_deposit_controls_change_one_factor_and_pair_same_shock():
     assert fixed["observations"][1]["months"][0]["closing"] == fixed["observations"][2]["months"][0]["closing"]
     with pytest.raises(ValueError, match="distinct"):
         analyze_deposit_controls(book, swap, market, groups, {**settings, "betas": [base["beta"]]})
+
+
+def test_minimax_income_floor_changes_optimal_eve_and_reports_budget_infeasibility():
+    from bank_risk.alm_income_limit import limit_frontier
+
+    stresses = [{"book_eve": -10., "book_nii": -2., "tool_eve": [2.], "tool_nii": [-1.]},
+                {"book_eve": 2., "book_nii": 1., "tool_eve": [-1.], "tool_nii": [0.]}]
+    s = {"gross_limit": 4., "per_instrument_limit": 4.}
+    feasible, minimum, pos = limit_frontier(stresses, s, 3.)
+    assert feasible and minimum == pytest.approx(0., abs=1e-6)
+    assert pos["income_limited"][0] == pytest.approx(1., abs=1e-5)
+    feasible, minimum, pos = limit_frontier(stresses, {**s, "gross_limit": 0.}, 1.)
+    assert not feasible and minimum == pytest.approx(2.)
+    assert list(pos) == ["minimum_nii_loss"]
+
+
+def test_zero_shock_tie_break_minimizes_traded_notional():
+    from bank_risk.alm_income_limit import limit_frontier
+
+    s = [{"book_eve": 2., "book_nii": -1., "tool_eve": [3.], "tool_nii": [0.]}]
+    feasible, _, pos = limit_frontier(s, {"gross_limit": 4., "per_instrument_limit": 1.}, 1.)
+    assert feasible and pos["income_limited"].tolist() == pytest.approx([0.])

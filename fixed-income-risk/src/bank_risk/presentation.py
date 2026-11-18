@@ -255,6 +255,7 @@ def _alm_research(store):
         "alm_quote_risk": ("人民币整本 FR007 报价风险", "alm-quote-risk"),
         "alm_attribution": ("逐月经营收入归因", "alm-attribution"),
         "alm_deposit_controls": ("存款行为单因素对照", "alm-deposit-controls"),
+        "alm_income_limit": ("收入限额与对冲", "alm-income-limit"),
         "alm_behavior_validation": ("行为参数与时间验证", "alm-behavior-validation"),
         "alm_fr007": ("FR007 合同独立核验", "alm-fr007"),
         "alm_benchmark": ("ALM 规模与资源测量", "alm-benchmark"),
@@ -304,6 +305,19 @@ def _alm_research_result(task, result):
         selected = next(p for p in result["products"] if p["product"] == name)
         st.dataframe(pd.DataFrame(selected["predictions"]), hide_index=True, key="alm_behavior_predictions")
         st.caption("参数在训练期冻结；敏感性结果用于解释，不回选模型。单池流失估计不识别核心/非核心结构。")
+    elif task == "alm_income_limit":
+        st.caption("头寸是原账簿和已持有互换之外的新增交易，单位为百万人民币。费用单列。")
+        st.write(f"经营 NII 损失限额 {result['inputs']['max_nii_loss']:,.2f} 元；"
+                 f"预算内最小可达损失 {result['minimum_nii_loss']:,.2f} 元。")
+        if not result["feasible"]:
+            st.warning(f"限额不可行，至少相差 {result['limit_shortfall']:,.2f} 元。")
+        st.dataframe(pd.DataFrame([{k: v for k, v in row.items() if k not in ("scenarios", "positions_million_cny")}
+                                   for row in result["strategies"]]), hide_index=True, key="alm_limit_summary")
+        name = st.selectbox("查看对冲方案", [r["strategy"] for r in result["strategies"]], key="alm_limit_strategy")
+        row = next(r for r in result["strategies"] if r["strategy"] == name)
+        st.dataframe(pd.DataFrame({"工具": result["instruments"], "新增面值（百万元）": row["positions_million_cny"]}),
+                     hide_index=True, key="alm_limit_positions")
+        st.dataframe(pd.DataFrame(row["scenarios"]), hide_index=True, key="alm_limit_stress")
     elif task == "alm_deposit_controls":
         st.caption(f"目标存款池 {result['target_deposit']}。余额与流失对应原池，整本经营收入包含续作及互换。")
         observations = [{**{k: v for k, v in case.items() if k != "observations"},

@@ -1,0 +1,7 @@
+{
+  "quote_protocol": "quote_risk.json",
+  "max_nii_loss": 50000.0,
+  "gross_budget_cny": 6000000.0,
+  "fee_budget_cny": 1200.0,
+  "joint_eve_weight": 0.5
+}

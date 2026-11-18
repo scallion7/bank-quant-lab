@@ -22,9 +22,9 @@ from .cashflows import exact_keys
 CONFIGS = {"alm_study": "study.json", "alm_behavior_validation": "behavior_validation.json",
            "alm_fr007": "fr007_contract.json", "alm_benchmark": "benchmark.json",
            "alm_import": "book.json", "alm_quote_risk": "quote_risk.json", "alm_attribution": "quote_risk.json",
-           "alm_deposit_controls": "deposit_controls.json"}
+           "alm_deposit_controls": "deposit_controls.json", "alm_income_limit": "income_limit.json"}
 QUOTE_TASKS = {"alm_quote_risk", "alm_attribution"}
-STUDY_QUOTE_TASKS = {"alm_deposit_controls"}
+STUDY_QUOTE_TASKS = {"alm_deposit_controls", "alm_income_limit"}
 COMMANDS = {name.replace("_", "-"): name for name in CONFIGS}
 COMMANDS.update({name: None for name in ("alm-inputs", "fetch-alm-fixings", "alm-compare", "alm-replay")})
 
@@ -40,6 +40,10 @@ def add_arguments(sub):
             command.add_argument("--input-sha", help="显式选择已留存的市场输入，缺省绑定当前输入")
             command.add_argument("--timeout", type=float, default=7200)
             command.add_argument("--run-tag", default="")
+            if task == "alm_income_limit":
+                command.add_argument("--max-nii-loss", type=float, help="全部设计压力情景下最大可接受经营收入损失（元）")
+                command.add_argument("--gross-budget-cny", type=float, help="新增交易总绝对面值上限（元）")
+                command.add_argument("--fee-budget-cny", type=float, help="一次性交易费用预算（元）")
             if task == "alm_import":
                 command.add_argument("--asset-control", type=float, required=True)
                 command.add_argument("--liability-control", type=float, required=True)
@@ -182,7 +186,12 @@ def execute(task, payload):
         from .alm_quote_risk import analyze_quote_risk
 
         fixing = _verified_fixings(payload, config["swap"])
-        if task == "alm_deposit_controls":
+        if task == "alm_income_limit":
+            from .alm_income_limit import analyze_income_limit
+
+            result = analyze_income_limit(config["book"], config["swap"], market,
+                                          config["product_groups"], config["settings"])
+        elif task == "alm_deposit_controls":
             from .alm_attribution import analyze_deposit_controls
 
             result = analyze_deposit_controls(config["book"], config["swap"], market,
@@ -262,6 +271,11 @@ def handle(args):
                             if task == "alm_import" else None)
                 payload = prepare_payload(task, config_path=args.config, data_path=args.data_path,
                                           controls=controls, input_sha=args.input_sha)
+                if task == "alm_income_limit":
+                    for key in ("max_nii_loss", "gross_budget_cny", "fee_budget_cny"):
+                        override = getattr(args, key)
+                        if override is not None:
+                            payload["config"]["settings"][key] = override
             job = store.submit(task, payload, run_tag=args.run_tag)
             job = run_until_done(store, job["id"], args.timeout)
             if job["status"] == "failed":

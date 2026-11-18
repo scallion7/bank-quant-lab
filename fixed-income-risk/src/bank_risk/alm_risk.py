@@ -430,7 +430,7 @@ def hedge_report(
     index_paths: dict, currency: str, key_tenors, instrument_specs: list[dict],
     settings: dict, bump_bps: float = 1., behavior_mode: str = "dynamic",
     joint_weights=(0., .25, .5, .75, 1.), validation_scenarios=None,
-    floor_rate=None, index_policy="fixed",
+    floor_rate=None, index_policy="fixed", include_stress_design=False,
 ) -> dict:
     """Constrained EVE hedges and a normalized EVE/NII risk-weight grid.
 
@@ -538,7 +538,15 @@ def hedge_report(
                  or other["nii_risk_l2"] < candidate["nii_risk_l2"] - 1e-8)
             for other in joint
         )
+    design = {}
+    if include_stress_design:
+        design["stress_design"] = [
+            {"name": metadata["name"], "book_eve": measures["eve"] - base["eve"],
+             "book_nii": measures["nii_12m"] - base["nii_12m"],
+             "tool_eve": (values - tool_values).tolist(), "tool_nii": (interest - tool_nii).tolist()}
+            for metadata, measures, values, interest in stress_cache]
     return {
+        **design,
         "currency": currency, "unit_notional": UNIT_NOTIONAL, "key_tenors": keys.tolist(),
         "bump_bps": bump, "behavior_mode": behavior_mode, "base": base,
         "risk_unit": f"{currency}/bp", "coordinate": "joint zero hats on native/key-knot union; index paths fixed",
