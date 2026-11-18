@@ -271,3 +271,38 @@ def test_quote_risk_cli_freezes_all_inputs_and_replays_offline(tmp_path, cli, ma
     assert replay.returncode == 0, replay.stderr
     assert json.loads(replay.stdout) == job
     assert len(JobStore(db).list_jobs()) == 1
+
+
+def test_four_management_tasks_use_offline_cli_and_bound_inputs(tmp_path, cli, market_store):
+    path, _ = market_store
+    protocol = _config("quote_risk.json")
+    book, swap = _config(protocol["book_path"]), _config(protocol["swap_path"])
+    book["contracts"][1]["historical_fixings"]["2026-08-16"] = .031
+    book["market_data"]["path"] = swap["market_data"]["path"] = path.name
+    raw = {"url": swap["fixing_source"], "fetched_at": "2026-11-17T00:00:00+00:00",
+           "response_text": json.dumps({"head": {"rep_code": "200"},
+               "data": {"startDateCN": book["as_of"], "endDateCN": book["as_of"]},
+               "records": [{"lfiProducDate": book["as_of"], "frValueMap": {"date": book["as_of"], "FR007": "1.42"}}]})}
+    fixing = InputStore(path).put(json.dumps(raw).encode(), "fr007_fixings")
+    for name, config in [(protocol["book_path"], book), (protocol["swap_path"], swap), ("quote_risk.json", protocol),
+                         *((n, _config(n)) for n in ("deposit_controls.json", "income_limit.json", "rollforward.json"))]:
+        (tmp_path / name).write_text(json.dumps(config))
+    db = tmp_path / "results.sqlite"
+    for task, config, extra in (("alm-attribution", "quote_risk.json", []),
+                                ("alm-deposit-controls", "deposit_controls.json", []),
+                                ("alm-income-limit", "income_limit.json", ["--max-nii-loss", "0", "--gross-budget-cny", "0"]),
+                                ("alm-rollforward", "rollforward.json", [])):
+        out = cli(task, "--config", tmp_path/config, "--db", db, *extra)
+        assert out.returncode == 0, out.stderr
+        job = json.loads(out.stdout)
+        result = JobStore(db).read_result(job["id"])
+        assert job["status"] == "succeeded" and result["task"] == task.replace("-", "_")
+        if task == "alm-rollforward":
+            assert result["controls_passed"]
+        else:
+            assert result["provenance"]["fixing_raw_sha256"] == fixing["sha256"]
+        if task == "alm-income-limit":
+            assert not result["feasible"] and result["minimum_nii_loss"] > 0
+            assert all(m["gross_notional_cny"] == 0 for m in result["strategies"])
+        replay = cli("alm-replay", "--job-id", job["id"], "--db", db)
+        assert replay.returncode == 0 and json.loads(replay.stdout) == job

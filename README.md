@@ -11,7 +11,7 @@
 | 子项目 | 核心内容 | 状态 |
 |---|---|---|
 | [fixed-income-risk](fixed-income-risk/README.md) | 固收估值、期限风险、受约束对冲与情景验证 | 已实现实券拍卖验证、跨日现金/持仓/损益账簿、日期批量估值与持久任务；既有历史研究和年度性能证据保留 |
-| [asset-liability](asset-liability/README.md) | 合同现金流、期限错配、经济价值与净利息收入 | 已实现账簿计量、行为/续作、EVE–NII专题、标准 FR007 独立核验、整本人民币报价风险表、行为时间验证、输入留存/复算、跨任务比较与规模测试 |
+| [asset-liability](asset-liability/README.md) | 合同现金流、期限错配、经济价值与净利息收入 | 已实现账簿计量、行为/续作、EVE–NII专题、标准 FR007 独立核验、整本人民币报价风险表、逐月归因与行为对照、收入限额对冲、跨月复盘、行为时间验证、输入留存/复算、跨任务比较与规模测试 |
 | [credit-risk](credit-risk/README.md) | 行为风险建模、概率校准、评分与监控 | 已实现：官方 CSV 审查、分组划分、逻辑回归/梯度提升、独立校准、批量评分、分布监控、启用/回滚、延迟标签评价、稳定性研究与合成时间检查 |
 
 三个子项目共用本地 Git 仓库，以及 `fixed-income-risk` 中的同一 `bank_risk` Python 包、依赖锁和 CLI；各业务目录维护自己的配置与输入。进入 `fixed-income-risk` 后，可用 `uv run --locked bank-risk lifecycle`、`uv run --locked bank-risk alm` 运行合成场景；信用入口为 `fetch-credit`、`credit-audit`、`credit-train`、`credit-score`、`credit-monitor` 、`credit-temporal`，以及 `credit-models`、`credit-evaluate`、`credit-stability`、`credit-benchmark`。安装、界面和完整命令见各子项目 README。

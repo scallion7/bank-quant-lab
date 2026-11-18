@@ -61,3 +61,55 @@ def test_zero_shock_tie_break_minimizes_traded_notional():
     s = [{"book_eve": 2., "book_nii": -1., "tool_eve": [3.], "tool_nii": [0.]}]
     feasible, _, pos = limit_frontier(s, {"gross_limit": 4., "per_instrument_limit": 1.}, 1.)
     assert feasible and pos["income_limited"].tolist() == pytest.approx([0.])
+
+
+def _rolling():
+    import json
+
+    from test_alm_quote_risk import CONFIGS
+
+    return json.loads((CONFIGS / "rollforward.json").read_text())
+
+
+def test_rollforward_controlled_months_carry_state_and_explain_variance_without_late_plans():
+    from bank_risk.alm_rollforward import analyze_rollforward
+
+    c = _rolling()
+    r = analyze_rollforward(c)
+    assert [m["actual_interest"] for m in r["months"]] == pytest.approx([351., 409.9, 268.8])
+    assert [m["forecast_interest"] for m in r["months"]] == pytest.approx([300., 363.5, 321.2])
+    previous = {}
+    for m in r["months"]:
+        for p in m["products"]:
+            assert p["rate_effect"] + p["balance_effect"] == pytest.approx(p["variance"], abs=1e-8)
+            assert p["opening"] == previous.get(p["product"], p["opening"])
+            previous[p["product"]] = p["closing"]
+    assert len([e for e in r["actual_events"] if e["kind"] == "maturity"]) == 2
+    plan = next(e for e in c["planned"] if e["kind"] == "originate")
+    plan["known_on"] = "2026-07-01"
+    revised = analyze_rollforward(c)
+    assert revised["months"][1]["forecast_interest"] == pytest.approx(380.5)
+    assert revised["months"][1]["actual_interest"] == r["months"][1]["actual_interest"]
+
+
+@pytest.mark.parametrize("issue", ["late_actual", "control", "missing_control", "overdraw", "renewal", "duplicate", "side"])
+def test_rolling_rejects_unreconciled_or_ambiguous_events(issue):
+    from bank_risk.alm_rollforward import analyze_rollforward
+
+    c = _rolling()
+    if issue == "late_actual":
+        c["actual"][0]["known_on"] = "2026-07-01"
+    elif issue == "control":
+        c["controls"]["2026-06-01"]["企业贷款"]["interest"] += .02
+    elif issue == "missing_control":
+        del c["controls"]["2026-06-01"]
+    elif issue == "overdraw":
+        c["actual"][1]["amount"] = 100001
+    elif issue == "renewal":
+        c["actual"][2]["contract"]["balance"] = 51000
+    elif issue == "side":
+        c["opening"][1]["product"] = c["opening"][0]["product"]
+    else:
+        c["opening"][1]["id"] = c["opening"][0]["id"]
+    with pytest.raises(ValueError):
+        analyze_rollforward(c)

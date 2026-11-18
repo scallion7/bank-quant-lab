@@ -1,0 +1,27 @@
+{
+  "source_kind": "synthetic", "description": "合成人民币存贷款业务与独立手算月末控制数",
+  "currency": "CNY", "start": "2026-06-01", "end": "2026-09-01",
+  "opening": [
+    {"id":"L1","product":"企业贷款","side":"asset","balance":100000,"rate":0.0365,"maturity":"2026-08-10"},
+    {"id":"D1","product":"定期存款","side":"liability","balance":50000,"rate":0.01825,"maturity":"2026-07-10"}
+  ],
+  "planned": [
+    {"date":"2026-06-16","known_on":"2026-05-30","kind":"reset","id":"L1","rate":0.05475},
+    {"date":"2026-07-10","known_on":"2026-06-20","kind":"renew","parent":"D1","contract":{"id":"D2","product":"定期存款","side":"liability","balance":50000,"rate":0.0365,"maturity":"2026-09-10"}},
+    {"date":"2026-07-15","known_on":"2026-07-04","kind":"originate","contract":{"id":"L2","product":"企业贷款","side":"asset","balance":10000,"rate":0.0365,"maturity":"2026-12-01"}},
+    {"date":"2026-08-10","known_on":"2026-07-18","kind":"renew","parent":"L1","contract":{"id":"L3","product":"企业贷款","side":"asset","balance":80000,"rate":0.05475,"maturity":"2026-12-10"}}
+  ],
+  "actual": [
+    {"date":"2026-06-16","known_on":"2026-06-16","kind":"reset","id":"L1","rate":0.073},
+    {"date":"2026-06-25","known_on":"2026-06-25","kind":"exit","id":"L1","amount":20000},
+    {"date":"2026-07-10","known_on":"2026-07-10","kind":"renew","parent":"D1","contract":{"id":"D2","product":"定期存款","side":"liability","balance":48000,"rate":0.0365,"maturity":"2026-09-10"}},
+    {"date":"2026-07-11","known_on":"2026-07-11","kind":"originate","contract":{"id":"L2","product":"企业贷款","side":"asset","balance":20000,"rate":0.0365,"maturity":"2026-12-01"}},
+    {"date":"2026-08-10","known_on":"2026-08-10","kind":"renew","parent":"L1","contract":{"id":"L3","product":"企业贷款","side":"asset","balance":60000,"rate":0.05475,"maturity":"2026-12-10"}},
+    {"date":"2026-08-15","known_on":"2026-08-16","kind":"exit","id":"D2","amount":8000}
+  ],
+  "controls": {
+    "2026-06-01":{"企业贷款":{"closing":80000,"interest":426},"定期存款":{"closing":50000,"interest":-75}},
+    "2026-07-01":{"企业贷款":{"closing":100000,"interest":538},"定期存款":{"closing":48000,"interest":-128.1}},
+    "2026-08-01":{"企业贷款":{"closing":80000,"interest":404},"定期存款":{"closing":40000,"interest":-135.2}}
+  }
+}

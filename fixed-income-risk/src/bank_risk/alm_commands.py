@@ -22,7 +22,8 @@ from .cashflows import exact_keys
 CONFIGS = {"alm_study": "study.json", "alm_behavior_validation": "behavior_validation.json",
            "alm_fr007": "fr007_contract.json", "alm_benchmark": "benchmark.json",
            "alm_import": "book.json", "alm_quote_risk": "quote_risk.json", "alm_attribution": "quote_risk.json",
-           "alm_deposit_controls": "deposit_controls.json", "alm_income_limit": "income_limit.json"}
+           "alm_deposit_controls": "deposit_controls.json", "alm_income_limit": "income_limit.json",
+           "alm_rollforward": "rollforward.json"}
 QUOTE_TASKS = {"alm_quote_risk", "alm_attribution"}
 STUDY_QUOTE_TASKS = {"alm_deposit_controls", "alm_income_limit"}
 COMMANDS = {name.replace("_", "-"): name for name in CONFIGS}
@@ -204,6 +205,10 @@ def execute(task, payload):
             result = analyze_quote_risk(config["book"], config["swap"], market, config["product_groups"])
         result["provenance"]["fixing_raw_sha256"] = fixing["sha256"]
         return result
+    if task == "alm_rollforward":
+        from .alm_rollforward import analyze_rollforward
+
+        return analyze_rollforward(config)
     if task == "alm_study":
         from .alm_study import run_alm_study
 

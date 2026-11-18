@@ -40,6 +40,12 @@ def _result(store, task):
         if len(available) > 1:
             identifier = st.selectbox("选择已保存的资产负债账簿", available,
                                       format_func=lambda item: f"任务 #{item}", key="alm_result_job")
+    if task in ("alm_income_limit", "alm_rollforward", "alm_attribution", "alm_deposit_controls"):
+        with store.connect() as conn:
+            ids = [row[0] for row in conn.execute(
+                "SELECT id FROM jobs WHERE task=? AND status='succeeded' ORDER BY id DESC", (task,))]
+        if len(ids) > 1:
+            identifier = st.selectbox("查看已保存任务", ids, key=f"{task}_saved_job")
     st.caption(f"规范结果：任务 #{identifier} · 数据库 {DATABASE_PATH.name} · 页面刷新只读取结果")
     return store.read_result(identifier)
 
@@ -256,6 +262,7 @@ def _alm_research(store):
         "alm_attribution": ("逐月经营收入归因", "alm-attribution"),
         "alm_deposit_controls": ("存款行为单因素对照", "alm-deposit-controls"),
         "alm_income_limit": ("收入限额与对冲", "alm-income-limit"),
+        "alm_rollforward": ("跨月账簿与预测复盘", "alm-rollforward"),
         "alm_behavior_validation": ("行为参数与时间验证", "alm-behavior-validation"),
         "alm_fr007": ("FR007 合同独立核验", "alm-fr007"),
         "alm_benchmark": ("ALM 规模与资源测量", "alm-benchmark"),
@@ -305,6 +312,17 @@ def _alm_research_result(task, result):
         selected = next(p for p in result["products"] if p["product"] == name)
         st.dataframe(pd.DataFrame(selected["predictions"]), hide_index=True, key="alm_behavior_predictions")
         st.caption("参数在训练期冻结；敏感性结果用于解释，不回选模型。单池流失估计不识别核心/非核心结构。")
+    elif task == "alm_rollforward":
+        kind = "合成事件" if result["evidence"] == "synthetic" else "操作方提供的观测"
+        st.caption(f"{kind} · {result['description']}。月初冻结预测，月末核对本金与应计收入。")
+        st.dataframe(pd.DataFrame([{k: v for k, v in m.items() if k != "products"} for m in result["months"]]),
+                     hide_index=True, key="alm_rolling_summary")
+        month = st.selectbox("复盘月份", [m["start"] for m in result["months"]], key="alm_rolling_month")
+        record = next(m for m in result["months"] if m["start"] == month)
+        st.dataframe(pd.DataFrame(record["products"]), hide_index=True, key="alm_rolling_products")
+        events = [e for e in result["actual_events"] if month <= e["date"] < record["end_exclusive"]]
+        if events:
+            st.dataframe(pd.DataFrame(events), hide_index=True, key="alm_rolling_events")
     elif task == "alm_income_limit":
         st.caption("头寸是原账簿和已持有互换之外的新增交易，单位为百万人民币。费用单列。")
         st.write(f"经营 NII 损失限额 {result['inputs']['max_nii_loss']:,.2f} 元；"
@@ -340,6 +358,11 @@ def _alm_research_result(task, result):
         matrix = frame.pivot(index="month_start", columns="product", values="贡献")
         st.caption("各月为估值日锚定的应计区间。表内金额为冲击减基准的人民币元。")
         st.dataframe(matrix, key="alm_income_months")
+        all_sources = frame[list(fields.values())].sum(axis=1)
+        before = all_sources - frame["swap"]
+        comparison = pd.DataFrame({"月初": frame["month_start"], "经营簿": before, "原有互换": frame["swap"],
+                                   "合计": all_sources}).groupby("月初", sort=True).sum()
+        st.dataframe(comparison, key="alm_income_with_swap")
         st.dataframe(pd.DataFrame(scenario["annual"]), hide_index=True, key="alm_income_year")
     elif task == "alm_quote_risk":
         st.caption(f"{result['as_of']} 收盘 · 合成账簿叠加一笔固定持仓互换。"
