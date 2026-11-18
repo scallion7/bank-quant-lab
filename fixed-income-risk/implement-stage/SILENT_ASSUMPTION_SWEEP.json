@@ -183,6 +183,10 @@
       {
         "round": 1,
         "raw_response": "{\n  \"undeclared\": [],\n  \"stale_rows\": [],\n  \"semantic_undeclared\": 0,\n  \"verdict\": \"gaps\",\n  \"bugs\": [\n    {\n      \"site\": \"fixed-income-risk/src/bank_risk/presentation.py:314-318\",\n      \"decision\": \"报价矩阵直接用“group · product”显示文本作为唯一列标识，未区分产品与整本汇总的 scope。\",\n      \"why_it_matters\": \"合法自定义产品名称可以与自动汇总标签碰撞，使已成功计算的结果无法在页面展示。\",\n      \"reproduction\": \"将现有固定贷款重命名为“含互换整本”，同步修改 renewal_spreads 和 product_groups 的对应键，并设该产品 group='账簿'。_prepare/evaluate 接受输入，归因误差约 6.98e-10 CNY、独立参照误差约 7.28e-10 CNY；页面使用的 DataFrame.pivot 随后抛出 ValueError: Index contains duplicate entries, cannot reshape。\",\n      \"fix\": \"使用 scope 与产品身份构成唯一列键，并为重复显示名称添加区分；避免把显示文本作为记录身份。\"\n    }\n  ]\n}"
+      },
+      {
+        "round": 2,
+        "raw_response": "{\n  \"undeclared\": [],\n  \"stale_rows\": [],\n  \"semantic_undeclared\": 0,\n  \"verdict\": \"provisional\",\n  \"bugs\": [],\n  \"verification\": [\n    \"复核 ccab288..cd760d4 及规范文档 QR1–QR8；新增细化规则和配置取舍与实现一致。\",\n    \"首轮同名产品复现输入通过估值及实际展示函数，生成 9 个唯一列；原页面碰撞问题已解决。\",\n    \"只读执行平滑收敛、持续振荡两项细化检查，均通过；未修改文件或正式结果。\"\n  ]\n}"
       }
     ]
   }
