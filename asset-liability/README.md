@@ -2,7 +2,7 @@
 
 共享 `bank_risk` 包提供合同与行为现金流、EVE/NII风险、经营续作和对冲，并接通专题研究、行为参数时间验证、标准FR007独立核验、输入留存/复算及规模测试。ALM账簿结果使用schema 2，页面保留旧结果读取能力；新增任务各自声明结果schema。开发范围和技术选择统一见[研究文档第6节](../docs/TOPIC_RESEARCH.md#6-后续深化c-资产负债与利率风险沙盒)，实际验收见[开发记录](../fixed-income-risk/implement-stage/BUILD_NOTE.md)。
 
-当前本地交付标签为`bank-quant-v1.2.0`，共享包版本1.2.0。标签包含源码、配置、依赖锁及运行说明；市场输入和任务结果仍由本机规范SQLite保存，不随Git分发。
+前一轮本地交付标签为`bank-quant-v1.2.0`，共享包版本1.2.0。标签包含源码、配置、依赖锁及运行说明；市场输入和任务结果仍由本机规范SQLite保存，不随Git分发。
 
 ## 账簿与验证入口
 
@@ -13,6 +13,7 @@
 | [study.json](configs/study.json) | 冻结日期、账簿结构、beta与对冲候选，比较EVE改善与NII恶化的条件；开发与评价日期分离 |
 | [behavior_validation.json](configs/behavior_validation.json) | 合成月度观测的参数恢复与时间验证；同一接口可读取满足契约的本地CSV |
 | [fr007_contract.json](configs/fr007_contract.json) | 标准FR007合同规则上的假设持仓；真实首fixing及par输入、逐周复利、QuantLib参照和报价风险 |
+| [quote_risk.json](configs/quote_risk.json) | 引用已有账簿、标准互换和产品分类，测算整本 FR007 报价风险 |
 | [benchmark.json](configs/benchmark.json) | 预先声明的完整ALM计算规模、重复次数和内存测量协议 |
 
 这些配置分别定义账簿或独立验证任务，不是同一结果的版本副本。人民币合同和客户行为仍是合成输入；公开利率不等于真实银行持仓或客户数据。
@@ -106,6 +107,22 @@ uv run --locked bank-risk alm-import --config ../asset-liability/configs/book.js
 [alm_fr007.py](../fixed-income-risk/src/bank_risk/alm_fr007.py)按照[CFETS标准合约规则](https://www.chinamoney.com.cn/dqs/cm-s-notice-query/fileDownLoad.do?contentId=3144228&mode=open&priority=0)生成实际调整的应计边界：CN_IB T+1、Modified Following、双方ACT/365F，1月到期付、其他按季。每支付期从首日按7个日历日重置，尾段可短；fixing取重置日前营业日，已知fixing明确输入。浮息逐段复利，不交换本金。估值日收盘已支付现金流排除，应计按截至当日已发生的复利累计，不按整季预测票息简单摊分。
 
 该入口使用QuantLib `MultipleResetsCoupon`、复利定价器和互换引擎独立核对现金流、应计与NPV。未来指数仍采用声明的7日Ibor式远期假设。全部报价节点联立标定，逐par报价上下扰动后重新标定并重估，报告报价DV01、独立平移及半步差。示例首fixing来自官方2026-11-16 FR007记录；`short_rate=0.0142`是显式1日zero锚假设，虽与7日fixing数值相同，不称为1日市场报价。合同持仓仍为示例，没有成交、担保品、信用或资本调整。
+
+## 整本 FR007 报价风险
+
+在 `fixed-income-risk` 目录运行。上文的市场与首 fixing 获取命令用于准备规范输入库。正式案例使用已留存的 2026-11-16 收盘数据。
+
+```bash
+uv run --locked bank-risk alm-quote-risk
+```
+
+命令返回任务 ID。可用上文的 `jobs status --job-id ID --result` 读取结果，或在 Streamlit 的“资产负债管理 → 专题研究与验证结果 → 人民币整本 FR007 报价风险”切换 EVE、经营 NII 和冲击方向。协议可通过 `--config` 指定，引用文件相对于协议所在目录解析。提交时保存两份配置的内容并绑定市场和 fixing 输入，后续可用 `alm-replay` 复算。
+
+表内每一行只扰动一个 FR007 par 报价。上移和下移列均为压力值减基准值，单位为元，正值表示指标增加。中心差分为上移结果减下移结果再除以两倍步长，单位为元/bp。独立互换命令的 DV01 采用升息损失为正的符号，将两者对照时须转换符号。
+
+每条受冲击曲线均按标准周重置合同重新标定，贴现和曲线投影共用该曲线。1 日 zero 锚、已有 fixing、未来 LPR 路径及互换持仓固定。示例账簿包含两类贷款、定期及活期存款和浮息融资，对冲列叠加一笔现有示例互换。产品 EVE 取有符号现值；经营 NII 将续作及桥接应计归回原产品，互换只计未来十二个月窗口内的有符号应计利息。“未叠加互换”是经营账簿小计，“含互换整本”是其与对冲列之和。优化器中的候选工具没有持仓。
+
+系统核对基准及各次冲击的产品加总，并将每条曲线上的互换净现值与 QuantLib 比对。逐格比较 1bp 与 0.5bp 中心差分，超出 0.02 元/bp 加半步绝对值 0.5% 的项目会在页面标出。完整结果只保存在规范任务库，性能剖析见[开发记录](../fixed-income-risk/implement-stage/BUILD_NOTE.md#整本-fr007-报价风险)。
 
 ## 行为参数的时间验证
 

@@ -21,7 +21,7 @@ from .cashflows import exact_keys
 
 CONFIGS = {"alm_study": "study.json", "alm_behavior_validation": "behavior_validation.json",
            "alm_fr007": "fr007_contract.json", "alm_benchmark": "benchmark.json",
-           "alm_import": "book.json"}
+           "alm_import": "book.json", "alm_quote_risk": "quote_risk.json"}
 COMMANDS = {name.replace("_", "-"): name for name in CONFIGS}
 COMMANDS.update({name: None for name in ("alm-inputs", "fetch-alm-fixings", "alm-compare", "alm-replay")})
 
@@ -53,6 +53,27 @@ def add_arguments(sub):
             command.add_argument("--run-tag", default="")
 
 
+def _quote_payload(protocol, directory, input_sha):
+    exact_keys(protocol, {"book_path", "swap_path", "product_groups"}, set(), "quote risk protocol")
+    config = {"product_groups": protocol["product_groups"]}
+    sources = []
+    for key in ("book", "swap"):
+        relative = protocol[key + "_path"]
+        if not isinstance(relative, str) or not relative.strip():
+            raise ValueError(f"{key}_path must name a config")
+        path = directory / relative
+        spec = json.loads(path.read_text(encoding="utf-8"))
+        market = spec.get("market_data")
+        if not isinstance(market, dict) or not isinstance(market.get("path"), str) or not market["path"]:
+            raise ValueError(f"{key} requires a retained market_data path")
+        sources.append((path.parent / market["path"]).resolve())
+        config[key] = spec
+    if sources[0] != sources[1]:
+        raise ValueError("book and swap must use the same retained market input store")
+    return {"config": config, "market_input": bind_input(sources[0], identity=input_sha),
+            "fixing_input": bind_input(sources[0], kind="fr007_fixings")}
+
+
 def prepare_payload(task, *, config_path=None, data_path=None, controls=None, input_sha=None):
     if task not in CONFIGS:
         raise ValueError("unknown ALM delivery task")
@@ -60,6 +81,12 @@ def prepare_payload(task, *, config_path=None, data_path=None, controls=None, in
         raise ValueError("principal controls apply only to alm-import")
     path = Path(config_path or Path("../asset-liability/configs") / CONFIGS[task]).resolve()
     config = json.loads(path.read_text(encoding="utf-8"))
+    if task == "alm_quote_risk":
+        if data_path is not None:
+            raise ValueError("quote risk uses the market and fixing store declared by its inputs")
+        payload = _quote_payload(config, path.parent, input_sha)
+        validate_payload(task, payload)
+        return payload
     payload = {"config": config}
     if "market_data" in config:
         market = config["market_data"]
@@ -92,6 +119,13 @@ def validate_payload(task, payload):
         raise ValueError("ALM delivery requires a registered task and config object")
     config = payload["config"]
     expected = {"config"}
+    if task == "alm_quote_risk":
+        exact_keys(config, {"book", "swap", "product_groups"}, set(), "quote risk inputs")
+        if not all(isinstance(value, dict) for value in config.values()):
+            raise ValueError("quote risk expects book, swap and product_groups objects")
+        if not str(config["swap"].get("fixing_source", "")).startswith(FIXING_ENDPOINT + "?"):
+            raise ValueError("quote risk requires a retained official FR007 fixing source")
+        expected.update(("market_input", "fixing_input"))
     if "market_data" in config:
         expected.add("market_input")
     if task == "alm_import":
@@ -110,6 +144,17 @@ def validate_payload(task, payload):
             raise ValueError(f"{key} requires path and SHA256")
 
 
+def _verified_fixings(payload, config):
+    fixing = load_fr007_fixings(read_bound_input(payload["fixing_input"], kind="fr007_fixings"))
+    if fixing["url"] != config["fixing_source"]:
+        raise ValueError("FR007 fixing source differs from the retained official request")
+    for day, value in config["fixings"].items():
+        if (day not in fixing["rates"]
+                or not math.isclose(fixing["rates"][day], value, rel_tol=0, abs_tol=1e-12)):
+            raise ValueError("FR007 declared fixing conflicts with retained official input")
+    return fixing
+
+
 def execute(task, payload):
     validate_payload(task, payload)
     config, market = payload["config"], None
@@ -117,6 +162,13 @@ def execute(task, payload):
         from .alm_market import load_cny_market
 
         market = load_cny_market(read_bound_input(payload["market_input"]))
+    if task == "alm_quote_risk":
+        from .alm_quote_risk import analyze_quote_risk
+
+        fixing = _verified_fixings(payload, config["swap"])
+        result = analyze_quote_risk(config["book"], config["swap"], market, config["product_groups"])
+        result["provenance"]["fixing_raw_sha256"] = fixing["sha256"]
+        return result
     if task == "alm_study":
         from .alm_study import run_alm_study
 
@@ -136,13 +188,7 @@ def execute(task, payload):
 
         fixing = None
         if "fixing_input" in payload:
-            fixing = load_fr007_fixings(read_bound_input(payload["fixing_input"], kind="fr007_fixings"))
-            if fixing["url"] != config["fixing_source"]:
-                raise ValueError("FR007 fixing source differs from the retained official request")
-            for day, value in config["fixings"].items():
-                if (day not in fixing["rates"]
-                        or not math.isclose(fixing["rates"][day], value, rel_tol=0, abs_tol=1e-12)):
-                    raise ValueError("FR007 declared fixing conflicts with retained official input")
+            fixing = _verified_fixings(payload, config)
         result = analyze_fr007(config, market)
         if fixing:
             result["provenance"]["fixing_raw_sha256"] = fixing["sha256"]

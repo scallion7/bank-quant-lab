@@ -236,3 +236,38 @@ def test_import_payload_replay_uses_parsed_contracts_after_source_changes(tmp_pa
     result = execute_task("alm_import", payload)
     assert payload == before
     assert result["import_audit"]["original_principal"]["asset"] == 1000
+
+
+def test_quote_risk_cli_freezes_all_inputs_and_replays_offline(tmp_path, cli, market_store):
+    path, binding = market_store
+    quote = _config("quote_risk.json")
+    book, swap = _config(quote["book_path"]), _config(quote["swap_path"])
+    book["contracts"][1]["historical_fixings"]["2026-08-16"] = .031
+    book["market_data"]["path"] = swap["market_data"]["path"] = path.name
+    raw_fixing = {"url": swap["fixing_source"], "fetched_at": "2026-11-16T12:00:00+00:00",
+                  "response_text": json.dumps({"head": {"rep_code": "200"},
+                                               "data": {"startDateCN": book["as_of"], "endDateCN": book["as_of"]},
+                                               "records": [{"lfiProducDate": book["as_of"],
+                                                            "frValueMap": {"date": book["as_of"], "FR007": "1.42"}}]})}
+    fixing = InputStore(path).put(json.dumps(raw_fixing).encode(), "fr007_fixings")
+    for name, cfg in ((quote["book_path"], book), (quote["swap_path"], swap), ("protocol.json", quote)):
+        (tmp_path / name).write_text(json.dumps(cfg))
+    config = tmp_path / "protocol.json"
+    payload = prepare_payload("alm_quote_risk", config_path=config, input_sha=binding["sha256"])
+    assert payload["market_input"] == binding and payload["fixing_input"] == fixing
+    bad = copy.deepcopy(payload)
+    bad["config"]["swap"]["fixings"][book["as_of"]] = .5
+    with pytest.raises(ValueError, match="conflicts"):
+        execute_task("alm_quote_risk", bad)
+    db = tmp_path / "results.sqlite"
+    run = cli("alm-quote-risk", "--config", config, "--db", db)
+    assert run.returncode == 0, run.stderr
+    job = json.loads(run.stdout)
+    result = JobStore(db).read_result(job["id"])
+    assert result["checks"]["curves_valued"] == 45
+    assert result["provenance"]["fixing_raw_sha256"] == fixing["sha256"]
+    (tmp_path / quote["book_path"]).unlink()
+    replay = cli("alm-replay", "--job-id", job["id"], "--db", db)
+    assert replay.returncode == 0, replay.stderr
+    assert json.loads(replay.stdout) == job
+    assert len(JobStore(db).list_jobs()) == 1

@@ -252,6 +252,7 @@ def _alm_comparison(store):
 def _alm_research(store):
     tasks = {
         "alm_study": ("EVE–NII 专题研究", "alm-study"),
+        "alm_quote_risk": ("人民币整本 FR007 报价风险", "alm-quote-risk"),
         "alm_behavior_validation": ("行为参数与时间验证", "alm-behavior-validation"),
         "alm_fr007": ("FR007 合同独立核验", "alm-fr007"),
         "alm_benchmark": ("ALM 规模与资源测量", "alm-benchmark"),
@@ -301,6 +302,29 @@ def _alm_research_result(task, result):
         selected = next(p for p in result["products"] if p["product"] == name)
         st.dataframe(pd.DataFrame(selected["predictions"]), hide_index=True, key="alm_behavior_predictions")
         st.caption("参数在训练期冻结；敏感性结果用于解释，不回选模型。单池流失估计不识别核心/非核心结构。")
+    elif task == "alm_quote_risk":
+        st.caption(f"{result['as_of']} 收盘 · 合成账簿叠加一笔固定持仓互换。"
+                   "按报价重标定贴现与投影曲线，已知 fixing 和未来 LPR 路径固定。")
+        measures = {"EVE": "eve", "12 个月经营 NII": "operating_nii"}
+        shocks = {"上移 1bp 变化（元）": "up", "下移 1bp 变化（元）": "down",
+                  "中心差分（元/bp）": "slope", "半步中心差分（元/bp）": "half_slope"}
+        measure = st.selectbox("风险指标", measures.keys(), key="alm_quote_measure")
+        shock = st.selectbox("报价变动", shocks.keys(), key="alm_quote_shock")
+        frame = pd.DataFrame(result["risk"])
+        terms = frame["quote_tenor"].drop_duplicates()
+        frame["产品"] = [f"{g} · {p}" for g, p in zip(frame["group"], frame["product"], strict=True)]
+        matrix = frame.pivot(index="quote_tenor", columns="产品", values=f"{shocks[shock]}_{measures[measure]}")
+        matrix = matrix.reindex(index=terms, columns=frame["产品"].drop_duplicates())
+        st.dataframe(matrix.rename_axis("报价期限").reset_index(), hide_index=True, key="alm_quote_matrix")
+        checks = result["checks"]
+        st.caption(f"正数为指标增加。逐产品贡献可加总到含互换整本；未叠加互换列是账簿小计。"
+                   f"共重估 {checks['curves_valued']} 条曲线，最大对账差 {checks['max_attribution_error_cny']:.2e} 元，"
+                   f"互换与 QuantLib 最大净现值差 {checks['max_swap_ql_npv_error_cny']:.2e} 元。")
+        if checks["unstable_cells"]:
+            st.warning(f"有 {checks['unstable_cells']} 个敏感度超出半步容差。")
+            st.dataframe(frame[~(frame.stable_eve & frame.stable_operating_nii)], hide_index=True)
+        else:
+            st.caption("全部产品和账簿小计的两项敏感度通过半步检查。")
     elif task == "alm_fr007":
         base, reference = result["base"], result["reference"]
         st.caption(result["input_label"])
