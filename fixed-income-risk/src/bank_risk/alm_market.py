@@ -436,6 +436,17 @@ def _lpr_fixings(contract, as_of, observations):
     return known, evidence
 
 
+def bind_lpr_fixings(contracts, as_of, publications):
+    """Fill official known LPR resets on a working copy of the contracts."""
+    evidence = []
+    for contract in contracts:
+        if contract.get("index") in ("LPR1Y", "LPR5Y"):
+            known, selected = _lpr_fixings(contract, as_of, publications)
+            contract["historical_fixings"] = known
+            evidence.extend(selected)
+    return evidence
+
+
 def market_config(config: dict, parsed: dict) -> tuple[dict, dict]:
     """Bind an exact market date and past LPR publications; preserve future assumptions."""
     effective = copy.deepcopy(config)
@@ -459,12 +470,7 @@ def market_config(config: dict, parsed: dict) -> tuple[dict, dict]:
     }
     if "projection_curve" not in effective:
         effective["projection_curve"] = copy.deepcopy(effective["curve"])
-    evidence = []
-    for contract in effective["contracts"]:
-        if contract.get("index") in ("LPR1Y", "LPR5Y"):
-            known, selected = _lpr_fixings(contract, parse_date(observation), parsed["lpr"])
-            contract["historical_fixings"] = known
-            evidence.extend(selected)
+    evidence = bind_lpr_fixings(effective["contracts"], parse_date(observation), parsed["lpr"])
     provenance = {
         "source": "CFETS", "raw_sha256": parsed["sha256"], "observation_date": observation,
         "source_metadata": parsed["source_metadata"], "calibration": diagnostics,

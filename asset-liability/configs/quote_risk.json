@@ -1,0 +1,11 @@
+{
+  "book_path": "cny_book.json",
+  "swap_path": "fr007_contract.json",
+  "product_groups": {
+    "CNY-fixed-loans": "贷款",
+    "CNY-LPR-amortizing-loans": "贷款",
+    "CNY-term-deposits": "存款",
+    "CNY-floating-funding": "融资",
+    "CNY-retail-NMD": "存款"
+  }
+}

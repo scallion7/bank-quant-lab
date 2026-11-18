@@ -1,0 +1,74 @@
+"""Regression checks for FR007 quote transmission, accrual and product attribution."""
+
+import copy
+import json
+from datetime import date
+from pathlib import Path
+
+import numpy as np
+import pytest
+from test_alm_market import _bundle, _raw
+
+from bank_risk.alm_fr007 import value_fr007
+from bank_risk.alm_market import load_cny_market
+from bank_risk.alm_quote_risk import _prepare, _swap_income, check_attribution
+from bank_risk.core import ZeroCurve
+from bank_risk.dated import DateCurve
+
+CONFIGS = Path(__file__).parents[2] / "asset-liability/configs"
+
+
+def inputs():
+    def read(name):
+        return json.loads((CONFIGS / name).read_text())
+    market = load_cny_market(_raw(_bundle()))
+    book = read("cny_book.json")
+    book["contracts"][1]["historical_fixings"] = {"2026-08-16": .031}
+    return book, read("fr007_contract.json"), market, read("quote_risk.json")["product_groups"]
+
+
+def test_real_book_evaluation_reconciles_renewals_and_hedge_with_unchanged_inputs():
+    book, swap, market, groups = inputs()
+    original = copy.deepcopy(book)
+    curve, _, evaluate, labels, _, _, _ = _prepare(book, swap, market, groups)
+    amounts, residual, reference_error = evaluate(curve)
+    assert residual < 1e-6 and reference_error < 1e-6
+    assert labels[-3]["product"] == swap["contract"]["name"]
+    assert np.allclose(amounts[:-2].sum(axis=0), amounts[-1], rtol=0, atol=1e-6)
+    assert np.allclose(amounts[-2] + amounts[-3], amounts[-1], rtol=0, atol=1e-6)
+    amounts[0, 1] += 1.
+    with pytest.raises(ValueError, match="reconcile"):
+        check_attribution(amounts)
+    assert original == book
+
+
+def test_partial_swap_coupon_uses_compounded_earned_difference_in_both_directions():
+    _, config, _, _ = inputs()
+    as_of = date(2026, 11, 27)
+    curve = DateCurve(as_of, ZeroCurve((1/365, 3.), (.02, .02)))
+    fixings = {date(2026, 11, 16): .0142, date(2026, 11, 23): .025}
+    for receive in (True, False):
+        contract = {**config["contract"], "receive_fixed": receive}
+        value = value_fr007(contract, curve, curve, fixings)
+        income = _swap_income(value, contract, as_of, date(2026, 11, 30))
+        expected = 1e6 * (.018 - (1+.0142*7/365)*.025) * 3 / 365
+        assert income == pytest.approx(expected if receive else -expected, abs=1e-8)
+
+
+@pytest.mark.parametrize("case", ["as_of", "projection", "group", "constant", "collision", "fixing"])
+def test_rejects_incompatible_inputs(case):
+    book, swap, market, groups = inputs()
+    if case == "as_of":
+        swap["as_of"] = "2026-11-17"
+    elif case == "projection":
+        book["projection_curve"] = book["curve"]
+    elif case == "group":
+        groups.pop(book["contracts"][0]["name"])
+    elif case == "constant":
+        book.pop("balance_sheet")
+    elif case == "collision":
+        swap["contract"]["name"] = book["contracts"][0]["name"]
+    else:
+        swap["fixings"].clear()
+    with pytest.raises(ValueError):
+        _prepare(book, swap, market, groups)
