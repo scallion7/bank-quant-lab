@@ -254,6 +254,7 @@ def _alm_research(store):
         "alm_study": ("EVE–NII 专题研究", "alm-study"),
         "alm_quote_risk": ("人民币整本 FR007 报价风险", "alm-quote-risk"),
         "alm_attribution": ("逐月经营收入归因", "alm-attribution"),
+        "alm_deposit_controls": ("存款行为单因素对照", "alm-deposit-controls"),
         "alm_behavior_validation": ("行为参数与时间验证", "alm-behavior-validation"),
         "alm_fr007": ("FR007 合同独立核验", "alm-fr007"),
         "alm_benchmark": ("ALM 规模与资源测量", "alm-benchmark"),
@@ -303,6 +304,17 @@ def _alm_research_result(task, result):
         selected = next(p for p in result["products"] if p["product"] == name)
         st.dataframe(pd.DataFrame(selected["predictions"]), hide_index=True, key="alm_behavior_predictions")
         st.caption("参数在训练期冻结；敏感性结果用于解释，不回选模型。单池流失估计不识别核心/非核心结构。")
+    elif task == "alm_deposit_controls":
+        st.caption(f"目标存款池 {result['target_deposit']}。余额与流失对应原池，整本经营收入包含续作及互换。")
+        observations = [{**{k: v for k, v in case.items() if k != "observations"},
+                         **{k: v for k, v in obs.items() if k != "months"}}
+                        for case in result["cases"] for obs in case["observations"]]
+        st.dataframe(pd.DataFrame(observations), hide_index=True, key="alm_control_summary")
+        case = st.selectbox("行为对照", [c["case"] for c in result["cases"]], key="alm_control_case")
+        selected = next(c for c in result["cases"] if c["case"] == case)["observations"]
+        labels = [f"{o['quote_tenor']} {o['shift_bps']:+}bp" for o in selected]
+        shock = st.selectbox("查看月度对照", labels, key="alm_control_shock")
+        st.dataframe(pd.DataFrame(selected[labels.index(shock)]["months"]), hide_index=True, key="alm_control_months")
     elif task == "alm_attribution":
         selected = st.selectbox("报价期限与方向", [f"{s['quote_tenor']} {s['shift_bps']:+}bp"
                                                 for s in result["scenarios"]], key="alm_income_shock")

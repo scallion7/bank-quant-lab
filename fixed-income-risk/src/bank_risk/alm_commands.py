@@ -21,8 +21,10 @@ from .cashflows import exact_keys
 
 CONFIGS = {"alm_study": "study.json", "alm_behavior_validation": "behavior_validation.json",
            "alm_fr007": "fr007_contract.json", "alm_benchmark": "benchmark.json",
-           "alm_import": "book.json", "alm_quote_risk": "quote_risk.json", "alm_attribution": "quote_risk.json"}
+           "alm_import": "book.json", "alm_quote_risk": "quote_risk.json", "alm_attribution": "quote_risk.json",
+           "alm_deposit_controls": "deposit_controls.json"}
 QUOTE_TASKS = {"alm_quote_risk", "alm_attribution"}
+STUDY_QUOTE_TASKS = {"alm_deposit_controls"}
 COMMANDS = {name.replace("_", "-"): name for name in CONFIGS}
 COMMANDS.update({name: None for name in ("alm-inputs", "fetch-alm-fixings", "alm-compare", "alm-replay")})
 
@@ -82,10 +84,20 @@ def prepare_payload(task, *, config_path=None, data_path=None, controls=None, in
         raise ValueError("principal controls apply only to alm-import")
     path = Path(config_path or Path("../asset-liability/configs") / CONFIGS[task]).resolve()
     config = json.loads(path.read_text(encoding="utf-8"))
-    if task in QUOTE_TASKS:
+    if task in QUOTE_TASKS | STUDY_QUOTE_TASKS:
         if data_path is not None:
             raise ValueError("quote risk uses the market and fixing store declared by its inputs")
+        settings = None
+        if task in STUDY_QUOTE_TASKS:
+            settings = dict(config)
+            relative = settings.pop("quote_protocol", None)
+            if not isinstance(relative, str) or not relative.strip():
+                raise ValueError("study requires quote_protocol path")
+            path = path.parent / relative
+            config = json.loads(path.read_text(encoding="utf-8"))
         payload = _quote_payload(config, path.parent, input_sha)
+        if settings is not None:
+            payload["config"]["settings"] = settings
         validate_payload(task, payload)
         return payload
     payload = {"config": config}
@@ -120,8 +132,11 @@ def validate_payload(task, payload):
         raise ValueError("ALM delivery requires a registered task and config object")
     config = payload["config"]
     expected = {"config"}
-    if task in QUOTE_TASKS:
-        exact_keys(config, {"book", "swap", "product_groups"}, set(), "quote risk inputs")
+    if task in QUOTE_TASKS | STUDY_QUOTE_TASKS:
+        expected_config = {"book", "swap", "product_groups"}
+        if task in STUDY_QUOTE_TASKS:
+            expected_config.add("settings")
+        exact_keys(config, expected_config, set(), "quote risk inputs")
         if not all(isinstance(value, dict) for value in config.values()):
             raise ValueError("quote risk expects book, swap and product_groups objects")
         if not str(config["swap"].get("fixing_source", "")).startswith(FIXING_ENDPOINT + "?"):
@@ -163,11 +178,16 @@ def execute(task, payload):
         from .alm_market import load_cny_market
 
         market = load_cny_market(read_bound_input(payload["market_input"]))
-    if task in QUOTE_TASKS:
+    if task in QUOTE_TASKS | STUDY_QUOTE_TASKS:
         from .alm_quote_risk import analyze_quote_risk
 
         fixing = _verified_fixings(payload, config["swap"])
-        if task == "alm_attribution":
+        if task == "alm_deposit_controls":
+            from .alm_attribution import analyze_deposit_controls
+
+            result = analyze_deposit_controls(config["book"], config["swap"], market,
+                                              config["product_groups"], config["settings"])
+        elif task == "alm_attribution":
             from .alm_attribution import analyze_attribution
 
             result = analyze_attribution(config["book"], config["swap"], market, config["product_groups"])

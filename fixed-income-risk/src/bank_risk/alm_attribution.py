@@ -103,3 +103,70 @@ def analyze_attribution(book, swap, market, groups):
             "max_reconciliation_error": max_error,
             "provenance": {"market_sha256": market["sha256"]},
             "income_basis": "signed accrued CNY; origination, replacement, bridge and fixed-position swap; month windows anchored on as_of"}
+
+
+def analyze_deposit_controls(book, swap, market, groups, settings):
+    import copy
+
+    from .cashflows import exact_keys, finite_number
+
+    exact_keys(settings, {"deposit", "betas", "quote_tenors"}, set(), "deposit controls")
+    deposit = settings["deposit"]
+    deposits = {s["name"]: s for s in book.get("non_maturity_deposits", [])}
+    if deposit not in deposits:
+        raise ValueError("target deposit must name an existing NMD")
+    betas, tenors = settings["betas"], settings["quote_tenors"]
+    if not isinstance(betas, list) or not betas:
+        raise ValueError("betas must be a nonempty list")
+    betas = [finite_number(b, "comparison beta", minimum=0) for b in betas]
+    original_beta = deposits[deposit]["beta"]
+    if max(betas) > 1 or len(set([*betas, original_beta])) != len(betas) + 1:
+        raise ValueError("comparison betas must be distinct from each other and baseline, in [0,1]")
+    if not isinstance(tenors, list) or not tenors or not all(isinstance(t, str) for t in tenors) or len(set(tenors)) != len(tenors):
+        raise ValueError("quote_tenors must contain distinct terms")
+    mode = book.get("behavior_mode", "dynamic")
+    cases = [("baseline", original_beta, mode), ("change_runoff", original_beta, "fixed" if mode == "dynamic" else "dynamic")]
+    cases.extend((f"beta={b!r}", b, mode) for b in betas)
+    baseline = _prepare(book, swap, market, groups)
+    shocks = list(quote_scenarios(baseline, tenors))
+    reference = {}
+    results = []
+    for label, beta, case_mode in cases:
+        if label == "baseline":
+            evaluate = baseline[2]
+        else:
+            modified = copy.deepcopy(book)
+            modified["behavior_mode"] = case_mode
+            next(s for s in modified["non_maturity_deposits"] if s["name"] == deposit)["beta"] = beta
+            evaluate = _prepare(modified, swap, market, groups)[2]
+        observations = []
+        for term, shift, curve in shocks:
+            amounts, value, leg = evaluate(curve, detailed=True)
+            product = next(r for r in value["contracts"] if r["name"] == deposit)
+            flows = {f["accrual_start"]: f for f in product["remaining_cashflows"]}
+            months = []
+            for m in value["operating"]["monthly"]:
+                f = flows.get(m["start"], {})
+                months.append({"month_start": m["start"], "opening": f.get("opening_principal", 0.),
+                               "closing": f.get("closing_principal", 0.), "runoff": f.get("principal_amount", 0.),
+                               "customer_rate": f.get("coupon_rate"), "original_deposit_interest": -f.get("interest_amount", 0.),
+                               "whole_nii": m["nii"] + _swap_income(leg, swap["contract"], parse_date(m["start"]), parse_date(m["end"]))})
+            reconcile(math.fsum(m["whole_nii"] for m in months), amounts[-1, 1])
+            if not shift:
+                base_eve, base_nii = amounts[-1]
+            obs = {"quote_tenor": term, "shift_bps": shift, "eve": amounts[-1, 0], "nii": amounts[-1, 1],
+                   "shock_delta_eve": amounts[-1, 0] - base_eve, "shock_delta_nii": amounts[-1, 1] - base_nii,
+                   "months": months}
+            if label == "baseline":
+                reference[term, shift] = obs
+            match = reference[term, shift]
+            obs["paired_delta_eve_risk"] = obs["shock_delta_eve"] - match["shock_delta_eve"]
+            obs["paired_delta_nii_risk"] = obs["shock_delta_nii"] - match["shock_delta_nii"]
+            for row, ref in zip(months, match["months"], strict=True):
+                row["paired_closing_difference"] = row["closing"] - ref["closing"]
+                row["paired_nii_difference"] = row["whole_nii"] - ref["whole_nii"]
+            observations.append(obs)
+        results.append({"case": label, "beta": beta, "runoff_mode": case_mode, "observations": observations})
+    return {"schema_version": 1, "task": "alm_deposit_controls", "as_of": book["as_of"], "currency": "CNY",
+            "target_deposit": deposit, "cases": results, "provenance": {"market_sha256": market["sha256"]},
+            "basis": "paired by quote shock; beta applies to target deposit, runoff mode to all NMDs; pool balances exclude renewals, whole-book income includes them"}

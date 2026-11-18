@@ -1,0 +1,6 @@
+{
+  "quote_protocol": "quote_risk.json",
+  "deposit": "CNY-retail-NMD",
+  "betas": [0.0, 1.0],
+  "quote_tenors": ["1Y", "3Y"]
+}
