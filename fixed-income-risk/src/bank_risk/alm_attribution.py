@@ -120,8 +120,8 @@ def analyze_deposit_controls(book, swap, market, groups, settings):
         raise ValueError("betas must be a nonempty list")
     betas = [finite_number(b, "comparison beta", minimum=0) for b in betas]
     original_beta = deposits[deposit]["beta"]
-    if max(betas) > 1 or len(set([*betas, original_beta])) != len(betas) + 1:
-        raise ValueError("comparison betas must be distinct from each other and baseline, in [0,1]")
+    if len(set([*betas, original_beta])) != len(betas) + 1:
+        raise ValueError("comparison betas must be distinct from each other and baseline")
     if not isinstance(tenors, list) or not tenors or not all(isinstance(t, str) for t in tenors) or len(set(tenors)) != len(tenors):
         raise ValueError("quote_tenors must contain distinct terms")
     mode = book.get("behavior_mode", "dynamic")

@@ -48,8 +48,8 @@ def _events(rows, start, end, *, actual):
         day, known = parse_date(event["date"]), parse_date(event["known_on"])
         if not start <= day < end:
             raise ValueError("event date outside the requested horizon")
-        if actual and not day <= known < _month_date(day.replace(day=1), 1):
-            raise ValueError("actual event must be available between effective date and month close")
+        if actual and known >= _month_date(day.replace(day=1), 1):
+            raise ValueError("actual event must be available by month close")
         if kind in ("originate", "renew"):
             _contract(event["contract"], day)
             if parse_date(event["contract"]["maturity"]) <= day:

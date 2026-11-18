@@ -27,9 +27,10 @@ def test_deposit_controls_change_one_factor_and_pair_same_shock():
     from bank_risk.alm_attribution import analyze_deposit_controls
 
     book, swap, market, groups = inputs()
-    settings = {"deposit": "CNY-retail-NMD", "betas": [0.], "quote_tenors": ["1Y"]}
+    settings = {"deposit": "CNY-retail-NMD", "betas": [1.1], "quote_tenors": ["1Y"]}
     cases = analyze_deposit_controls(book, swap, market, groups, settings)["cases"]
     base, fixed, beta = cases
+    assert beta["beta"] == 1.1
     assert base["beta"] == fixed["beta"] and base["runoff_mode"] == beta["runoff_mode"]
     for c in cases:
         for obs, ref in zip(c["observations"], base["observations"], strict=True):
@@ -85,6 +86,8 @@ def test_rollforward_controlled_months_carry_state_and_explain_variance_without_
             assert p["opening"] == previous.get(p["product"], p["opening"])
             previous[p["product"]] = p["closing"]
     assert len([e for e in r["actual_events"] if e["kind"] == "maturity"]) == 2
+    c["actual"][0]["known_on"] = "2026-05-30"
+    assert analyze_rollforward(c) == r
     plan = next(e for e in c["planned"] if e["kind"] == "originate")
     plan["known_on"] = "2026-07-01"
     revised = analyze_rollforward(c)
