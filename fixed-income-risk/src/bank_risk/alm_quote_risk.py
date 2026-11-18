@@ -122,3 +122,62 @@ def check_attribution(amounts):
             raise ValueError("product contributions do not reconcile to the book")
         maximum = max(maximum, float(max(residual)))
     return maximum
+
+
+def analyze_quote_risk(book, swap, market, groups):
+    """Recalibrate each observed par quote at both signs and both step sizes."""
+    curve, diagnostics, evaluate, products, quotes, fixings, evidence = _prepare(book, swap, market, groups)
+    as_of = curve.reference_date
+    base, max_residual, max_reference_error = evaluate(curve)
+    max_repricing_error = diagnostics["max_abs_quote_error_bps"]
+    short_rate = diagnostics["short_rate"]
+    rows, unstable = [], 0
+    max_step = np.zeros(2)
+    for quote in (row["term"] for row in diagnostics["quote_repricing"]):
+        changes = {}
+        for step in (1., -1., .5, -.5):
+            shifted = {**quotes, quote: quotes[quote] + step * 1e-4}
+            bumped, stats = calibrate_fr007(as_of, shifted, fixings, short_rate)
+            values, residual, reference_error = evaluate(bumped)
+            changes[step] = values - base
+            max_residual = max(max_residual, residual, check_attribution(changes[step]))
+            max_reference_error = max(max_reference_error, reference_error)
+            max_repricing_error = max(max_repricing_error, stats["max_abs_quote_error_bps"])
+        full = (changes[1.] - changes[-1.]) / 2
+        half = changes[.5] - changes[-.5]
+        differences = np.abs(full - half)
+        max_step = np.maximum(max_step, differences.max(axis=0))
+        for index, product in enumerate(products):
+            row = {"quote_tenor": quote, **product}
+            for col, metric in enumerate(("eve", "operating_nii")):
+                row.update({f"up_{metric}": changes[1.][index, col],
+                            f"down_{metric}": changes[-1.][index, col],
+                            f"slope_{metric}": full[index, col],
+                            f"half_slope_{metric}": half[index, col]})
+                stable = bool(differences[index, col] <= .02 + .005 * abs(half[index, col]))
+                row[f"stable_{metric}"] = stable
+                unstable += int(not stable)
+            rows.append(row)
+    return {
+        "schema_version": 1, "task": "alm_quote_risk", "currency": "CNY", "as_of": book["as_of"],
+        "book_name": book["book_name"], "bump_bps": 1., "half_bump_bps": .5,
+        "base": [{**product, "eve": float(amount[0]), "operating_nii": float(amount[1])}
+                 for product, amount in zip(products, base, strict=True)],
+        "risk": rows, "calibration": diagnostics,
+        "checks": {"curves_valued": 1 + 4 * len(quotes), "max_attribution_error_cny": max_residual,
+                   "max_swap_ql_npv_error_cny": max_reference_error,
+                   "max_quote_repricing_error_bps": max_repricing_error,
+                   "unstable_cells": unstable, "max_eve_step_difference": float(max_step[0]),
+                   "max_nii_step_difference": float(max_step[1]),
+                   "step_absolute_tolerance": .02, "step_relative_tolerance": .005},
+        "provenance": {"market_sha256": market["sha256"], "fixing_source": swap["fixing_source"],
+                       "known_fr007_fixings": swap["fixings"], "lpr_fixing_selections": evidence,
+                       "fixed_index_paths": book.get("index_paths", {}), "hedge_contract": swap["contract"],
+                       "behavior_mode": book.get("behavior_mode", "dynamic")},
+        "conventions": {
+            "coordinate": "Standard weekly-reset FR007 par quotes; common discount/forward curve. Short zero anchor, known fixings and future index paths frozen.",
+            "amounts": "Signed stressed minus base, CNY. Central slope for an upward 1bp move, CNY/bp.",
+            "book": "Hypothetical CNY book plus one unchanged reference swap. Unhedged subtotal excludes that position. Hedge candidates are not positions.",
+            "income": "12-month constant-balance accrued NII including replacement and bridge interest by originating product; swap earned fixed less weekly-compounded floating with contractual sign.",
+        },
+    }

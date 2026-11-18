@@ -72,3 +72,33 @@ def test_rejects_incompatible_inputs(case):
         swap["fixings"].clear()
     with pytest.raises(ValueError):
         _prepare(book, swap, market, groups)
+
+
+def test_quote_grid_matches_separate_swap_risk_and_independent_up_stress():
+    from bank_risk.alm_fr007 import calibrate_fr007, quote_risk
+    from bank_risk.alm_quote_risk import analyze_quote_risk
+
+    book, swap, market, groups = inputs()
+    as_of = date.fromisoformat(book["as_of"])
+    quotes = market["fr007"][book["as_of"]]
+    quotes = {t: quotes[t] for t in ("1M", "2Y", "10Y")}
+    market["fr007"][book["as_of"]] = quotes
+    result = analyze_quote_risk(book, swap, market, groups)
+    assert result["checks"]["curves_valued"] == 13
+    assert result["checks"]["unstable_cells"] == 0
+    assert len(result["risk"]) == 3 * 8
+    hedge = [row for row in result["risk"] if row["scope"] == "hedge"]
+    curve, _, evaluate, _, _, fixings, _ = _prepare(book, swap, market, groups)
+    stand_alone = quote_risk(swap["contract"], as_of, quotes, fixings, .0142)
+    assert [r["slope_eve"] for r in hedge] == pytest.approx(-np.array(stand_alone["quote_dv01"]))
+    bumped, _ = calibrate_fr007(as_of, {**quotes, "2Y": quotes["2Y"]+.0001}, fixings, .0142)
+    expected = evaluate(bumped)[0] - evaluate(curve)[0]
+    two_year = [row for row in result["risk"] if row["quote_tenor"] == "2Y"]
+    np.testing.assert_allclose([[r["up_eve"], r["up_operating_nii"]] for r in two_year], expected)
+    for term in quotes:
+        rows = [r for r in result["risk"] if r["quote_tenor"] == term]
+        for sign in ("up", "down", "slope", "half_slope"):
+            for metric in ("eve", "operating_nii"):
+                key = f"{sign}_{metric}"
+                assert sum(r[key] for r in rows[:-2]) == pytest.approx(rows[-1][key], abs=1e-6)
+    assert result["provenance"]["fixed_index_paths"] == book["index_paths"]

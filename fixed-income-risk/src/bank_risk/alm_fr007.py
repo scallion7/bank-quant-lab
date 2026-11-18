@@ -267,12 +267,21 @@ def calibrate_fr007(as_of: date, par_rates: dict, fixings: dict, short_rate: flo
     """Simultaneously fit coupon/weekly-reset prices, retaining all known fixings."""
     instruments, times, anchor, support = _calibration_inputs(as_of, par_rates, fixings, short_rate)
 
+    # Every candidate zero curve discounts the same calendar dates. Interpolate
+    # each distinct payment/index maturity once per solver evaluation.
+    discount_times = set()
+    for _, _, periods in instruments:
+        for _, end, resets in periods:
+            discount_times.add(end)
+            for _, fixing, start, maturity in resets:
+                if fixing > as_of:
+                    discount_times.update((start, maturity))
+    discount_times = sorted(discount_times)
+
     def implied(nodes):
-        rates = np.concatenate(([anchor], nodes))
-
-        def discount(t):
-            return math.exp(-float(np.interp(t, times, rates)) * t)
-
+        rates = np.interp(discount_times, times, np.concatenate(([anchor], nodes)))
+        discounts = {t: math.exp(-float(rate) * t)
+                     for t, rate in zip(discount_times, rates, strict=True)}
         quotes = []
         for _, _, periods in instruments:
             annuity, variable_pv = 0., 0.
@@ -280,9 +289,9 @@ def calibrate_fr007(as_of: date, par_rates: dict, fixings: dict, short_rate: flo
                 factor = 1.
                 for accrual, fixing, index_start, index_end in resets:
                     rate = (fixings[fixing] if fixing <= as_of else
-                            (discount(index_start) / discount(index_end)-1) / (index_end-index_start))
+                            (discounts[index_start] / discounts[index_end]-1) / (index_end-index_start))
                     factor *= 1 + rate * accrual
-                df = discount(end)
+                df = discounts[end]
                 annuity += (end-start) * df
                 variable_pv += (factor-1) * df
             quotes.append(variable_pv / annuity)
