@@ -61,8 +61,12 @@ def _book_values(value, as_of, horizon):
 def _prepare(book, swap, market, groups):
     book = copy.deepcopy(book)
     day = book["as_of"]
+    book_market = book.pop("market_data", None)
+    exact_keys(book_market, {"observation_date"}, {"path", "short_end_spread_bps", "include_history"},
+               "book market_data")
+    exact_keys(swap.get("market_data"), {"observation_date"}, {"path"}, "swap market_data")
     if (book["currency"] != "CNY" or day != swap["as_of"]
-            or book.pop("market_data")["observation_date"] != day
+            or book_market["observation_date"] != day
             or swap["market_data"]["observation_date"] != day or day not in market["fr007"]):
         raise ValueError("CNY book, swap and retained FR007 observation must share the exact as_of")
     if "projection_curve" in book or "projection_curve" in swap or "curve" in swap:
@@ -100,7 +104,7 @@ def _prepare(book, swap, market, groups):
         leg = value_fr007(contract, dc, dc, fixings)
         reference = quantlib_reference(contract, dc, dc, fixings)
         error = abs(leg["npv"] - reference["npv"])
-        if error > 1e-7 + 1e-10 * contract["notional"]:
+        if not math.isfinite(error) or error > 1e-7 + 1e-10 * contract["notional"]:
             raise ValueError("FR007 hedge NPV differs from QuantLib")
         hedge = (leg["npv"], _swap_income(leg, contract, as_of, horizon))
         whole = np.add(unhedged, hedge)
@@ -113,7 +117,7 @@ def _prepare(book, swap, market, groups):
 
 def check_attribution(amounts):
     products = amounts[:-3]
-    hedge, unhedged, whole = amounts[-3:]
+    unhedged, whole = amounts[-2:]
     maximum = 0.
     for components, total in ((products, unhedged), (amounts[:-2], whole)):
         summed = np.array([math.fsum(column) for column in components.T])
@@ -131,32 +135,60 @@ def analyze_quote_risk(book, swap, market, groups):
     base, max_residual, max_reference_error = evaluate(curve)
     max_repricing_error = diagnostics["max_abs_quote_error_bps"]
     short_rate = diagnostics["short_rate"]
-    rows, unstable = [], 0
+    rows, unstable, unresolved = [], 0, 0
+    curve_count = 1
     max_step = np.zeros(2)
-    for quote in (row["term"] for row in diagnostics["quote_repricing"]):
-        changes = {}
-        for step in (1., -1., .5, -.5):
+
+    def pair(quote, size):
+        nonlocal curve_count, max_residual, max_reference_error, max_repricing_error
+        changes = []
+        for step in (size, -size):
             shifted = {**quotes, quote: quotes[quote] + step * 1e-4}
             bumped, stats = calibrate_fr007(as_of, shifted, fixings, short_rate)
             values, residual, reference_error = evaluate(bumped)
-            changes[step] = values - base
-            max_residual = max(max_residual, residual, check_attribution(changes[step]))
+            change = values - base
+            changes.append(change)
+            max_residual = max(max_residual, residual, check_attribution(change))
             max_reference_error = max(max_reference_error, reference_error)
             max_repricing_error = max(max_repricing_error, stats["max_abs_quote_error_bps"])
-        full = (changes[1.] - changes[-1.]) / 2
-        half = changes[.5] - changes[-.5]
+            curve_count += 1
+        up, down = changes
+        return up, down, (up - down) / (2 * size)
+
+    for quote in (row["term"] for row in diagnostics["quote_repricing"]):
+        up, down, full = pair(quote, 1.)
+        _, _, half = pair(quote, .5)
         differences = np.abs(full - half)
         max_step = np.maximum(max_step, differences.max(axis=0))
+        initial_pass = differences <= .02 + .005 * np.abs(half)
+        step = .5
+        previous, local = full, half
+        converged = initial_pass
+        if not initial_pass.all():
+            last_pass = initial_pass
+            while step > 1/128:
+                step /= 2
+                previous = local
+                _, _, local = pair(quote, step)
+                passed = np.abs(previous - local) <= .02 + .005 * np.abs(local)
+                converged = last_pass & passed
+                if converged.all():
+                    break
+                last_pass = passed
         for index, product in enumerate(products):
-            row = {"quote_tenor": quote, **product}
+            row = {"quote_tenor": quote, "local_step_bps": step, **product}
             for col, metric in enumerate(("eve", "operating_nii")):
-                row.update({f"up_{metric}": changes[1.][index, col],
-                            f"down_{metric}": changes[-1.][index, col],
+                row.update({f"up_{metric}": up[index, col],
+                            f"down_{metric}": down[index, col],
                             f"slope_{metric}": full[index, col],
-                            f"half_slope_{metric}": half[index, col]})
-                stable = bool(differences[index, col] <= .02 + .005 * abs(half[index, col]))
+                            f"half_slope_{metric}": half[index, col],
+                            f"previous_local_slope_{metric}": previous[index, col],
+                            f"local_slope_{metric}": local[index, col],
+                            f"local_converged_{metric}": bool(converged[index, col])})
+                stable = bool(initial_pass[index, col])
                 row[f"stable_{metric}"] = stable
                 unstable += int(not stable)
+                unresolved += int(not converged[index, col])
             rows.append(row)
     return {
         "schema_version": 1, "task": "alm_quote_risk", "currency": "CNY", "as_of": book["as_of"],
@@ -164,12 +196,12 @@ def analyze_quote_risk(book, swap, market, groups):
         "base": [{**product, "eve": float(amount[0]), "operating_nii": float(amount[1])}
                  for product, amount in zip(products, base, strict=True)],
         "risk": rows, "calibration": diagnostics,
-        "checks": {"curves_valued": 1 + 4 * len(quotes), "max_attribution_error_cny": max_residual,
+        "checks": {"curves_valued": curve_count, "max_attribution_error_cny": max_residual,
                    "max_swap_ql_npv_error_cny": max_reference_error,
                    "max_quote_repricing_error_bps": max_repricing_error,
-                   "unstable_cells": unstable, "max_eve_step_difference": float(max_step[0]),
+                   "unstable_cells": unstable, "unresolved_local_cells": unresolved, "max_eve_step_difference": float(max_step[0]),
                    "max_nii_step_difference": float(max_step[1]),
-                   "step_absolute_tolerance": .02, "step_relative_tolerance": .005},
+                   "minimum_refinement_step_bps": 1/128, "step_absolute_tolerance": .02, "step_relative_tolerance": .005},
         "provenance": {"market_sha256": market["sha256"], "fixing_source": swap["fixing_source"],
                        "known_fr007_fixings": swap["fixings"], "lpr_fixing_selections": evidence,
                        "fixed_index_paths": book.get("index_paths", {}), "hedge_contract": swap["contract"],

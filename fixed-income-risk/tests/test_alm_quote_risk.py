@@ -102,3 +102,45 @@ def test_quote_grid_matches_separate_swap_risk_and_independent_up_stress():
                 key = f"{sign}_{metric}"
                 assert sum(r[key] for r in rows[:-2]) == pytest.approx(rows[-1][key], abs=1e-6)
     assert result["provenance"]["fixed_index_paths"] == book["index_paths"]
+
+
+@pytest.mark.parametrize("oscillating", [False, True])
+def test_local_refinement_preserves_original_shocks_and_reports_nonconvergence(monkeypatch, oscillating):
+    import math
+
+    from bank_risk import alm_quote_risk as module
+
+    book, swap, market, groups = inputs()
+    as_of = date.fromisoformat(book["as_of"])
+    quotes = {"1M": .02}
+    diagnostics = {"max_abs_quote_error_bps": 0., "short_rate": .0142, "quote_repricing": [{"term": "1M"}]}
+
+    def curve(shift):
+        return DateCurve(as_of, ZeroCurve((1/365, 1.), (shift, shift)))
+
+    def evaluate(dc):
+        x = dc.zero_curve.rates[0]
+        # A smooth cubic converges. A deliberately oscillating central slope
+        # tests the minimum-step exit without requiring a pathological market.
+        nonlinear = x * math.cos(math.pi * math.log2(abs(x))) if oscillating and x else x**3
+        product = (x + nonlinear, x)
+        return np.array([product, (0., 0.), product, product]), 0., 0.
+
+    labels = [{"scope": name, "product": name, "group": name}
+              for name in ("product", "hedge", "unhedged_book", "whole_book")]
+    monkeypatch.setattr(module, "_prepare",
+                        lambda *args: (curve(0.), diagnostics, evaluate, labels, quotes, {}, []))
+    monkeypatch.setattr(module, "calibrate_fr007",
+                        lambda day, bumped, fixes, anchor: (curve((bumped["1M"] - .02) * 1e4), diagnostics))
+    result = module.analyze_quote_risk(book, swap, market, groups)
+    row = result["risk"][-1]
+    assert row["up_eve"] == pytest.approx(2)
+    assert row["down_eve"] == pytest.approx(-2)
+    assert row["stable_eve"] is False
+    assert row["local_converged_operating_nii"]
+    assert row["local_converged_eve"] is not oscillating
+    assert result["checks"]["unresolved_local_cells"] == (3 if oscillating else 0)
+    if oscillating:
+        assert row["local_step_bps"] == 1/128
+    else:
+        assert 1/128 < row["local_step_bps"] < .25

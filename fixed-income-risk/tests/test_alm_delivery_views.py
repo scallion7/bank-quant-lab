@@ -183,12 +183,17 @@ def test_invalid_research_version_is_a_local_read_error(store):
     assert any("unsupported ALM research" in item.value for item in application.error)
 
 
-def test_quote_matrix_switches_measure_and_direction_without_recomputing(store, monkeypatch):
+@pytest.mark.parametrize("collision", [False, True])
+def test_quote_matrix_switches_measure_and_direction_without_recomputing(store, monkeypatch, collision):
     rows = [{"quote_tenor": term, "scope": scope, "group": group, "product": product,
              "up_eve": amount, "up_operating_nii": amount + 2, "down_operating_nii": -amount,
              "stable_eve": True, "stable_operating_nii": True}
             for term, amount in (("2Y", 3.), ("10Y", 10.))
             for scope, group, product in (("product", "贷款", "A"), ("whole_book", "账簿", "含互换整本"))]
+    if collision:
+        for row in rows:
+            if row["scope"] == "product":
+                row.update(group="账簿", product="含互换整本")
     result = {"schema_version": 1, "as_of": "2026-11-16", "risk": rows,
               "checks": {"curves_valued": 9, "max_attribution_error_cny": 1e-10,
                          "max_swap_ql_npv_error_cny": 1e-8, "unstable_cells": 0}}
@@ -199,9 +204,9 @@ def test_quote_matrix_switches_measure_and_direction_without_recomputing(store, 
     application.selectbox(key="alm_research_task").set_value("alm_quote_risk").run()
     assert not application.exception and not application.error
     assert frame(application, "报价期限")["报价期限"].tolist() == ["2Y", "10Y"]
-    assert frame(application, "报价期限")["贷款 · A"].tolist() == [3., 10.]
+    assert frame(application, "报价期限")["1. 账簿 · 含互换整本" if collision else "贷款 · A"].tolist() == [3., 10.]
     application.selectbox(key="alm_quote_measure").set_value("12 个月经营 NII").run()
     application.selectbox(key="alm_quote_shock").set_value("下移 1bp 变化（元）").run()
     assert not application.exception and not application.error
-    assert frame(application, "报价期限")["账簿 · 含互换整本"].tolist() == [-3., -10.]
+    assert frame(application, "报价期限")["2. 账簿 · 含互换整本" if collision else "账簿 · 含互换整本"].tolist() == [-3., -10.]
     assert before == snapshot(store)

@@ -307,22 +307,35 @@ def _alm_research_result(task, result):
                    "按报价重标定贴现与投影曲线，已知 fixing 和未来 LPR 路径固定。")
         measures = {"EVE": "eve", "12 个月经营 NII": "operating_nii"}
         shocks = {"上移 1bp 变化（元）": "up", "下移 1bp 变化（元）": "down",
-                  "中心差分（元/bp）": "slope", "半步中心差分（元/bp）": "half_slope"}
+                  "中心差分（元/bp）": "slope", "半步中心差分（元/bp）": "half_slope",
+                  "局部中心差分（元/bp）": "local_slope"}
         measure = st.selectbox("风险指标", measures.keys(), key="alm_quote_measure")
         shock = st.selectbox("报价变动", shocks.keys(), key="alm_quote_shock")
         frame = pd.DataFrame(result["risk"])
         terms = frame["quote_tenor"].drop_duplicates()
-        frame["产品"] = [f"{g} · {p}" for g, p in zip(frame["group"], frame["product"], strict=True)]
-        matrix = frame.pivot(index="quote_tenor", columns="产品", values=f"{shocks[shock]}_{measures[measure]}")
-        matrix = matrix.reindex(index=terms, columns=frame["产品"].drop_duplicates())
+        identities = frame.drop_duplicates(["scope", "product"]).set_index(["scope", "product"])
+        labels = [f"{row['group']} · {product}" for (_, product), row in identities.iterrows()]
+        if len(set(labels)) < len(labels):
+            # Qualify all display labels only for books whose authored names collide.
+            labels = [f"{i}. {name}" for i, name in enumerate(labels, 1)]
+        matrix = frame.pivot(index="quote_tenor", columns=["scope", "product"],
+                             values=f"{shocks[shock]}_{measures[measure]}")
+        matrix = matrix.reindex(index=terms, columns=identities.index)
+        matrix.columns = labels
         st.dataframe(matrix.rename_axis("报价期限").reset_index(), hide_index=True, key="alm_quote_matrix")
         checks = result["checks"]
         st.caption(f"正数为指标增加。逐产品贡献可加总到含互换整本；未叠加互换列是账簿小计。"
                    f"共重估 {checks['curves_valued']} 条曲线，最大对账差 {checks['max_attribution_error_cny']:.2e} 元，"
                    f"互换与 QuantLib 最大净现值差 {checks['max_swap_ql_npv_error_cny']:.2e} 元。")
         if checks["unstable_cells"]:
-            st.warning(f"有 {checks['unstable_cells']} 个敏感度超出半步容差。")
-            st.dataframe(frame[~(frame.stable_eve & frame.stable_operating_nii)], hide_index=True)
+            st.warning(f"1bp 与 0.5bp 比较有 {checks['unstable_cells']} 格超限。"
+                       f"继续减半后仍未收敛 {checks['unresolved_local_cells']} 格。")
+            flagged = ~(frame.stable_eve & frame.stable_operating_nii &
+                        frame.local_converged_eve & frame.local_converged_operating_nii)
+            st.dataframe(frame.loc[flagged, ["quote_tenor", "scope", "product", "local_step_bps", "slope_eve",
+                                             "half_slope_eve", "local_slope_eve", "slope_operating_nii",
+                                             "half_slope_operating_nii", "local_slope_operating_nii"]],
+                         hide_index=True, key="alm_quote_refinements")
         else:
             st.caption("全部产品和账簿小计的两项敏感度通过半步检查。")
     elif task == "alm_fr007":
