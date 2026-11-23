@@ -138,15 +138,26 @@ def _check(actual, expected, tol, label):
         raise ValueError(f"{label} failed: {actual} versus {expected}")
 
 
-def analyze_rollforward(config):
+def rollforward_boundaries(start, end):
+    first, last = parse_date(start), parse_date(end)
+    if first.day != 1 or last.day != 1 or last <= first:
+        raise ValueError("rolling horizon must contain complete calendar months")
+    count = (last.year - first.year) * 12 + last.month - first.month
+    return [_month_date(first, offset) for offset in range(count + 1)]
+
+
+def _active_contracts(state):
+    return [row.copy() for row in state.values() if row["balance"] > 0]
+
+
+def analyze_rollforward(config, *, include_boundaries=False):
     exact_keys(config, {"source_kind", "description", "currency", "start", "end", "opening",
                         "planned", "actual", "controls"}, set(), "rolling book")
     if config["source_kind"] not in ("synthetic", "provided") or config["currency"] != "CNY":
         raise ValueError("expected CNY book and synthetic or provided evidence")
     _name(config["description"], "evidence description")
-    start, end = parse_date(config["start"]), parse_date(config["end"])
-    if start.day != 1 or end.day != 1 or end <= start:
-        raise ValueError("rolling horizon must contain complete calendar months")
+    boundaries = rollforward_boundaries(config["start"], config["end"])
+    start, end = boundaries[0], boundaries[-1]
     if not isinstance(config["opening"], list) or not config["opening"]:
         raise ValueError("opening contract list must be nonempty")
     opening = [_contract(row, start) for row in config["opening"]]
@@ -163,10 +174,9 @@ def analyze_rollforward(config):
         if sides.setdefault(row["product"], row["side"]) != row["side"]:
             raise ValueError("each product control must identify a single asset or liability side")
     months, events = [], []
-    month = start
-    while month < end:
-        next_month = _month_date(month, 1)
+    for month, next_month in zip(boundaries[:-1], boundaries[1:], strict=True):
         forecast = copy.deepcopy(state)
+        opening_contracts = _active_contracts(state) if include_boundaries else None
         opening_balances = _balances(state)
         totals = defaultdict(lambda: dict.fromkeys(("forecast_interest", "actual_interest", "balance_effect", "rate_effect"), 0.))
         activity = defaultdict(lambda: dict.fromkeys(("reset", "exit", "maturity", "originate", "renew"), 0.))
@@ -195,7 +205,9 @@ def analyze_rollforward(config):
         months.append({"start": month.isoformat(), "end_exclusive": next_month.isoformat(), "products": products,
                        **{k: math.fsum(p[k] for p in products) for k in ("actual_interest", "forecast_interest", "variance",
                                                                          "rate_effect", "balance_effect")}})
-        month = next_month
+        if include_boundaries:
+            months[-1]["opening_contracts"] = opening_contracts
+            months[-1]["closing_contracts"] = _active_contracts(state)
     exact_keys(config["controls"], {m["start"] for m in months}, set(), "monthly controls")
     return {"schema_version": 1, "task": "alm_rollforward", "currency": "CNY", "evidence": config["source_kind"],
             "description": config["description"], "months": months, "actual_events": events,

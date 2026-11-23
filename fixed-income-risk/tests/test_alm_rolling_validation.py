@@ -2,6 +2,7 @@
 
 import json
 from datetime import date
+from pathlib import Path
 from urllib.parse import urlencode
 
 import pytest
@@ -9,6 +10,9 @@ from test_alm_market import _body, _bundle, _put_body, _raw
 
 from bank_risk.alm_inputs import FIXING_ENDPOINT, InputStore
 from bank_risk.alm_rolling_market import bind_rolling_market, read_rolling_market
+from bank_risk.alm_rolling_validation import analyze_rolling_validation, prepare_rolling_payload
+
+PROTOCOL = Path(__file__).parents[2] / "asset-liability/configs/rolling_validation.json"
 
 
 def _fixing_raw(rate, fetched_at):
@@ -73,3 +77,64 @@ def test_synthetic_market_skips_later_capture_and_rejects_lookahead_in_binding(t
     binding["boundaries"][day.isoformat()]["available_at"] = points[1]["available_at"]
     with pytest.raises(ValueError, match="not available before"):
         read_rolling_market(binding, [day])
+
+
+@pytest.fixture(scope="module")
+def rolling_result():
+    payload = prepare_rolling_payload(json.loads(PROTOCOL.read_text()), PROTOCOL)
+    return analyze_rolling_validation(payload["config"])
+
+
+def test_rolling_comparison_reconciles_monthly_balances_accrual_and_fees(rolling_result):
+    result = rolling_result
+    assert result["controls_passed"]
+    assert result["market_source_kind"] == result["book_source_kind"] == "synthetic"
+    assert list(result["markets"]) == ["2026-06-01", "2026-07-01", "2026-08-01", "2026-09-01"]
+    months = result["months"]
+    assert [row["reconciliation"]["actual_interest"] for row in months] == pytest.approx([351, 409.9, 268.8])
+    for prev, following in zip(months[:-1], months[1:], strict=True):
+        assert prev["closing_book"] == following["opening_book"]
+    for month in months:
+        accounts = month["reconciliation"]
+        assert accounts["variance"] == pytest.approx(accounts["rate_effect"] + accounts["balance_effect"])
+        none, dv01, constrained = month["strategies"]
+        assert [s["strategy"] for s in month["strategies"]] == [
+            "no_additional_hedge", "parallel_dv01", "income_limited"]
+        assert none["closing_eve"] == month["closing_book"]["eve"]
+        assert none["total_fee_cny"] == none["hedge_nii"] == 0
+        assert constrained["satisfies_nii_limit"]
+        assert constrained["worst_eve_loss"] <= none["worst_eve_loss"] + 1e-5
+        days = (date.fromisoformat(month["end_exclusive"]) - date.fromisoformat(month["start"])).days
+        for s in (dv01, constrained):
+            positions = s["positions_cny"]
+            assert s["gross_notional_cny"] == pytest.approx(sum(map(abs, positions.values())))
+            assert s["total_fee_cny"] == pytest.approx(s["gross_notional_cny"] * .0004)
+            assert s["total_fee_cny"] <= result["limits"]["fee_budget_cny"] + 1e-6
+            expected_hedge_nii = sum(
+                positions[tool["name"]] * (tool["fixed_rate"] - tool["first_fixing"]
+                                           * tool["floating_notional_per_unit"] / 1_000_000) * days / 365
+                for tool in month["instruments"])
+            assert s["hedge_nii"] == pytest.approx(expected_hedge_nii)
+            assert s["close_nii"] - s["forecast_nii"] == pytest.approx(accounts["variance"])
+            assert s["delta_eve"] == pytest.approx(s["closing_eve"] - s["opening_eve"])
+            assert len(s["scenarios"]) == 8
+    assert not months[0]["strategies"][1]["satisfies_nii_limit"]
+
+
+def test_rolling_opening_decision_uses_only_opening_curve_and_known_book(rolling_result):
+    spec = json.loads(PROTOCOL.read_text())
+    spec["market"]["observations"][1]["rates"] = [.025] * len(spec["market"]["tenors"])
+    config = prepare_rolling_payload(spec, PROTOCOL)["config"]
+    config["book"]["actual"][0]["rate"] = .09125
+    # L1's higher coupon remains in effect until it matures on August 10.
+    for month, extra_interest in (("06", 69), ("07", 124), ("08", 36)):
+        config["book"]["controls"][f"2026-{month}-01"]["企业贷款"]["interest"] += extra_interest
+    changed = analyze_rolling_validation(config)["months"][0]
+    original = rolling_result["months"][0]
+    assert changed["reconciliation"]["forecast_interest"] == original["reconciliation"]["forecast_interest"]
+    assert changed["reconciliation"]["actual_interest"] != original["reconciliation"]["actual_interest"]
+    for before, after in zip(original["strategies"], changed["strategies"], strict=True):
+        assert before["positions_cny"] == after["positions_cny"]
+        assert before["opening_eve"] == after["opening_eve"]
+        assert before["scenarios"] == after["scenarios"]
+        assert before["closing_eve"] != after["closing_eve"]

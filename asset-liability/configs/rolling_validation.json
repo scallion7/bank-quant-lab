@@ -1,0 +1,32 @@
+{
+  "rollforward_path": "rollforward.json",
+  "market": {
+    "kind": "synthetic",
+    "max_age_days": {"fr007_curve": 7, "fr007_fixing": 7, "lpr": 45},
+    "tenors": [0.0027397260273972603, 0.25, 1, 2, 3, 5, 10],
+    "observations": [
+      {"observed_on": "2026-05-29", "available_at": "2026-05-29T16:40:00+08:00",
+       "rates": [0.014, 0.0144, 0.015, 0.016, 0.017, 0.018, 0.02],
+       "fr007_fixing": 0.014, "lpr": {"LPR1Y": 0.03, "LPR5Y": 0.035}},
+      {"observed_on": "2026-06-30", "available_at": "2026-06-30T16:40:00+08:00",
+       "rates": [0.017, 0.0175, 0.018, 0.0186, 0.019, 0.02, 0.021],
+       "fr007_fixing": 0.017, "lpr": {"LPR1Y": 0.031, "LPR5Y": 0.035}},
+      {"observed_on": "2026-07-31", "available_at": "2026-07-31T16:40:00+08:00",
+       "rates": [0.012, 0.013, 0.0138, 0.015, 0.016, 0.017, 0.019],
+       "fr007_fixing": 0.012, "lpr": {"LPR1Y": 0.03, "LPR5Y": 0.034}},
+      {"observed_on": "2026-08-31", "available_at": "2026-08-31T16:40:00+08:00",
+       "rates": [0.015, 0.015, 0.0156, 0.017, 0.018, 0.019, 0.022],
+       "fr007_fixing": 0.015, "lpr": {"LPR1Y": 0.03, "LPR5Y": 0.034}}
+    ]
+  },
+  "hedging": {
+    "instruments": [
+      {"name": "CNY-model-funded-bond-2Y", "type": "bond", "tenor_months": 24, "fixed_rate": 0.025},
+      {"name": "CNY-model-swap-3Y", "type": "swap", "tenor_months": 36},
+      {"name": "CNY-model-swap-5Y", "type": "swap", "tenor_months": 60}
+    ],
+    "settings": {"gross_limit": 0.15, "per_instrument_limit": 0.10, "cost_bps": 2, "ridge": 0.0001},
+    "max_nii_loss": 40,
+    "fee_budget_cny": 40
+  }
+}
