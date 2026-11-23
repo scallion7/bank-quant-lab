@@ -323,5 +323,5 @@ F4 完成。三个月合成事件逐产品通过余额和应计控制数核对�
 | RV0 | 核验原月结、回放和规范任务库 | `uv run --locked bank-risk alm-replay --job-id 42` | 通过，复用成功任务 42 |
 | RV1 | 绑定按时点选择的合成或留存官方输入 | `uv run --locked pytest tests/test_alm_rolling_validation.py -k market` | 通过，市场及输入回归共 41 项 |
 | RV2 | 联动三策略、月度对账、EVE 与交易费用 | `uv run --locked pytest tests/test_alm_rolling_validation.py` | 通过，滚动、管理和风险回归共 54 项 |
-| RV3 | 接入 CLI、规范结果及冻结回放 | `uv run --locked bank-risk alm-rolling-validation` | 待执行 |
+| RV3 | 接入 CLI、规范结果及冻结回放 | `uv run --locked bank-risk alm-rolling-validation` | 离线 CLI 集成及回归 21 项通过，规范任务待最终源码固定后提交 |
 | RV4 | 复算、完整验收与使用说明 | `uv run --locked pytest` | 待执行 |

@@ -1,6 +1,9 @@
 """Time availability, earned interest and persistent ALM rolling decisions."""
 
 import json
+import os
+import subprocess
+import sys
 from datetime import date
 from pathlib import Path
 from urllib.parse import urlencode
@@ -138,3 +141,22 @@ def test_rolling_opening_decision_uses_only_opening_curve_and_known_book(rolling
         assert before["opening_eve"] == after["opening_eve"]
         assert before["scenarios"] == after["scenarios"]
         assert before["closing_eve"] != after["closing_eve"]
+
+
+def test_rolling_cli_submits_reads_and_replays_the_frozen_task(tmp_path, rolling_result):
+    db = tmp_path / "results.sqlite"
+
+    def run(*args):
+        output = subprocess.check_output([sys.executable, "-m", "bank_risk.cli", *map(str, args),
+                                          "--db", str(db)], cwd=tmp_path, timeout=60,
+                                         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        return json.loads(output)
+
+    job = run("alm-rolling-validation", "--config", PROTOCOL)
+    assert job["status"] == "succeeded"
+    assert run("jobs", "submit", "--task", "alm_rolling_validation", "--config", PROTOCOL) == job
+    assert run("jobs", "status", "--job-id", job["id"], "--result") == rolling_result
+    assert run("alm-replay", "--job-id", job["id"]) == job
+    recomputed = run("alm-replay", "--job-id", job["id"], "--run-tag", "integration-verification")
+    assert recomputed["id"] != job["id"]
+    assert recomputed["result_hash"] == job["result_hash"]

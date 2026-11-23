@@ -22,7 +22,8 @@ from pathlib import Path
 from . import __version__
 
 TASKS = ("auctions", "lifecycle", "alm", "dated_benchmark", "dated_analysis",
-         "alm_quote_risk", "alm_attribution", "alm_deposit_controls", "alm_income_limit", "alm_rollforward", "alm_study", "alm_behavior_validation", "alm_fr007", "alm_benchmark", "alm_import",
+         "alm_quote_risk", "alm_attribution", "alm_deposit_controls", "alm_income_limit", "alm_rollforward",
+         "alm_rolling_validation", "alm_study", "alm_behavior_validation", "alm_fr007", "alm_benchmark", "alm_import",
          "credit_audit", "credit_train", "credit_score", "credit_monitor", "credit_temporal",
          "credit_evaluate", "credit_stability", "credit_benchmark")
 

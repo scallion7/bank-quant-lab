@@ -23,7 +23,7 @@ CONFIGS = {"alm_study": "study.json", "alm_behavior_validation": "behavior_valid
            "alm_fr007": "fr007_contract.json", "alm_benchmark": "benchmark.json",
            "alm_import": "book.json", "alm_quote_risk": "quote_risk.json", "alm_attribution": "quote_risk.json",
            "alm_deposit_controls": "deposit_controls.json", "alm_income_limit": "income_limit.json",
-           "alm_rollforward": "rollforward.json"}
+           "alm_rollforward": "rollforward.json", "alm_rolling_validation": "rolling_validation.json"}
 QUOTE_TASKS = {"alm_quote_risk", "alm_attribution"}
 STUDY_QUOTE_TASKS = {"alm_deposit_controls", "alm_income_limit"}
 COMMANDS = {name.replace("_", "-"): name for name in CONFIGS}
@@ -89,6 +89,14 @@ def prepare_payload(task, *, config_path=None, data_path=None, controls=None, in
         raise ValueError("principal controls apply only to alm-import")
     path = Path(config_path or Path("../asset-liability/configs") / CONFIGS[task]).resolve()
     config = json.loads(path.read_text(encoding="utf-8"))
+    if task == "alm_rolling_validation":
+        from .alm_rolling_validation import prepare_rolling_payload
+
+        if data_path is not None or input_sha is not None:
+            raise ValueError("rolling validation selects market inputs by cutoff from its protocol")
+        payload = prepare_rolling_payload(config, path)
+        validate_payload(task, payload)
+        return payload
     if task in QUOTE_TASKS | STUDY_QUOTE_TASKS:
         if data_path is not None:
             raise ValueError("quote risk uses the market and fixing store declared by its inputs")
@@ -137,6 +145,8 @@ def validate_payload(task, payload):
         raise ValueError("ALM delivery requires a registered task and config object")
     config = payload["config"]
     expected = {"config"}
+    if task == "alm_rolling_validation":
+        exact_keys(config, {"book", "hedging", "market"}, set(), "bound rolling ALM protocol")
     if task in QUOTE_TASKS | STUDY_QUOTE_TASKS:
         expected_config = {"book", "swap", "product_groups"}
         if task in STUDY_QUOTE_TASKS:
@@ -209,6 +219,10 @@ def execute(task, payload):
         from .alm_rollforward import analyze_rollforward
 
         return analyze_rollforward(config)
+    if task == "alm_rolling_validation":
+        from .alm_rolling_validation import analyze_rolling_validation
+
+        return analyze_rolling_validation(config)
     if task == "alm_study":
         from .alm_study import run_alm_study
 
