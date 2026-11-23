@@ -114,7 +114,7 @@ def _integer(value, label, minimum=0):
     return value
 
 
-def load_cny_market(raw_bytes: bytes) -> dict:
+def load_cny_market(raw_bytes: bytes, *, include_availability=False) -> dict:
     """Validate one bundle and return decimal observations without filling dates."""
     if not isinstance(raw_bytes, bytes) or len(raw_bytes) > _MAX_BYTES:
         raise ValueError("CNY raw input must be bytes, at most 20 MiB")
@@ -125,6 +125,7 @@ def load_cny_market(raw_bytes: bytes) -> dict:
     if bundle["provider"] != "CFETS":
         raise ValueError("CNY bundle provider must be CFETS")
     curves, fixings, sources = {}, {}, []
+    availability = {"fr007": {}, "lpr": {}}
     for kind, destination in (("fr007", curves), ("lpr", fixings)):
         groups = bundle[kind]
         if not isinstance(groups, list) or not groups:
@@ -185,13 +186,16 @@ def load_cny_market(raw_bytes: bytes) -> dict:
                     else:
                         destination[day] = {"LPR1Y": _percent(row.get("1Y")),
                                             "LPR5Y": _percent(row.get("5Y"))}
+                    if include_availability:
+                        availability[kind][day] = record["fetched_at"]
             if kind == "fr007" and count != total:
                 raise ValueError("FR007 response total is incomplete")
     if not curves or not fixings:
         raise ValueError("CNY input requires both observed curves and LPR fixings")
     return {"schema_version": 1, "sha256": hashlib.sha256(raw_bytes).hexdigest(),
             "fr007": dict(sorted(curves.items())), "lpr": dict(sorted(fixings.items())),
-            "source_metadata": sources}
+            "source_metadata": sources,
+            **({"availability": availability} if include_availability else {})}
 
 
 def _fetch_response(kind, start, end, page=1):

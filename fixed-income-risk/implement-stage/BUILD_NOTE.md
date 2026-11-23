@@ -315,3 +315,13 @@ F4 完成。三个月合成事件逐产品通过余额和应计控制数核对�
 同家族复核发现两处外部输入范围偏窄。已对齐活期存款模型的 beta 取值范围，支持提前通知的实际重定价，并测试其不会进入冻结预测。审阅原文追加到既有 SILENT_ASSUMPTION_SWEEP.json 的 alm_management_review，结论为 provisional。
 
 最终源码按项目默认线程设置执行 `uv run --locked --offline pytest -o addopts= -q`，1,114 项全部通过（408.66 秒）。
+
+## 人民币 ALM 月度滚动验证
+
+| 阶段 | 内容 | 验收 | 状态 |
+|---|---|---|---|
+| RV0 | 核验原月结、回放和规范任务库 | `uv run --locked bank-risk alm-replay --job-id 42` | 通过，复用成功任务 42 |
+| RV1 | 绑定按时点选择的合成或留存官方输入 | `uv run --locked pytest tests/test_alm_rolling_validation.py -k market` | 通过，市场及输入回归共 41 项 |
+| RV2 | 联动三策略、月度对账、EVE 与交易费用 | `uv run --locked pytest tests/test_alm_rolling_validation.py` | 待执行 |
+| RV3 | 接入 CLI、规范结果及冻结回放 | `uv run --locked bank-risk alm-rolling-validation` | 待执行 |
+| RV4 | 复算、完整验收与使用说明 | `uv run --locked pytest` | 待执行 |
