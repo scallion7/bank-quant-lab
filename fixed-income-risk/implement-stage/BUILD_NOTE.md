@@ -323,5 +323,11 @@ F4 完成。三个月合成事件逐产品通过余额和应计控制数核对�
 | RV0 | 核验原月结、回放和规范任务库 | `uv run --locked bank-risk alm-replay --job-id 42` | 通过，复用成功任务 42 |
 | RV1 | 绑定按时点选择的合成或留存官方输入 | `uv run --locked pytest tests/test_alm_rolling_validation.py -k market` | 通过，市场及输入回归共 41 项 |
 | RV2 | 联动三策略、月度对账、EVE 与交易费用 | `uv run --locked pytest tests/test_alm_rolling_validation.py` | 通过，滚动、管理和风险回归共 54 项 |
-| RV3 | 接入 CLI、规范结果及冻结回放 | `uv run --locked bank-risk alm-rolling-validation` | 离线 CLI 集成及回归 21 项通过，规范任务待最终源码固定后提交 |
-| RV4 | 复算、完整验收与使用说明 | `uv run --locked pytest` | 待执行 |
+| RV3 | 接入 CLI、规范结果及冻结回放 | `uv run --locked bank-risk alm-rolling-validation` | 离线 CLI 集成及回归 21 项通过，规范任务 44 首次执行成功 |
+| RV4 | 复算、完整验收与使用说明 | `uv run --locked --offline pytest -p no:cacheprovider` | 1,120 项全部通过（410.17 秒），Ruff 和 17 项扩展示例通过 |
+
+任务 44 的结果保存在现有 `reports/results.sqlite`。默认重提及 `alm-replay --job-id 44` 均复用原任务。在新进程从规范库读取冻结输入后实际重算，结果正文 SHA-256 完全一致。旧月结任务 42 同样复算通过。原始输入与结果 SQLite 的完整性及外键检查通过。
+
+默认用合成账簿及合成行情完成三个月控制对账和策略比较。以离线格式夹具验证完整官方输入路径，并读取真实留存资料验证时间规则。北京时间 2026-11-18 零点时 FR007 定盘尚无可用的留存捕获，次日零点同时可绑定 FR007 报价、定盘和 LPR，曲线反算通过。
+
+同家族假设审阅未报告未声明项、过时条目或缺陷，结论为 provisional，原答复追加到现有 `SILENT_ASSUMPTION_SWEEP.json` 的 `alm_rolling_validation_review`。更长官方时段的保留期评价和真实存款行为校准需要相应覆盖的输入。

@@ -157,6 +157,8 @@ uv run --locked bank-risk alm-replay --job-id ID
 
 默认[滚动验证协议](configs/rolling_validation.json)引用已有三个月合成事件簿，并附独立的合成行情路径。`markets` 记录月初和月末对应的观测及可得时点，`months` 列出三策略的头寸、双边费用、期初与期末 EVE、当月预测及实际应计、逐产品对账和八类期初压力的损失。三策略每月用同一账簿及预算独立决策。工具用月初曲线定价并锁定首期浮息，月底按模型价值平仓，开仓和平仓费用共同计入单月费用上限。限额不可行时给出最小最坏 NII 损失的可行见证及差额。
 
+`hedging.settings` 的 `gross_limit` 和 `per_instrument_limit` 以百万元计，`cost_bps` 是单边费率，`max_nii_loss` 和 `fee_budget_cny` 以元计。结果列出的头寸、限额和费用均以元计。测试与实际执行记录见[开发记录](../fixed-income-risk/implement-stage/BUILD_NOTE.md#人民币-alm-月度滚动验证)。
+
 自然月的预测和实际应计沿用事件簿。持仓 EVE 按存量合同的余额、当前利率和到期支付剩余本息估值，月末 ΔEVE 同时含市场及业务状态变化。压力 NII 使用存量合同当前利率和剩余期限做 12 个月 runoff 投影，月度对账则纳入当月实际重定价、到期、续作和新开。LPR 留作可得性和来源记录。结果描述模型头寸和合成账簿的计量过程。
 
 `--config` 可指定自有协议。使用已留存的官方行情时，将 `market` 设为 `{"kind":"official","path":"../data/raw/inputs.sqlite","max_age_days":{"fr007_curve":7,"fr007_fixing":7,"lpr":45}}`，路径相对协议。先用 `fetch-alm-market` 和 `fetch-alm-fixings` 明确采集需要的观察窗口。市场原文沿用现有输入库，按时点提交时增量索引观察日、实际捕获时间和原文 SHA。每月边界只选北京时间零点前已观察、截至零点已捕获的最新记录。缺失或过期的系列会中止提交。官方 par 曲线在源观察日标定，期限零息率移到估值边界。任务把事件簿和已选观测冻结在同一结果库，更新后续输入后仍可按原任务重放。

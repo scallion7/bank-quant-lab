@@ -272,5 +272,17 @@
         }
       }
     ]
+  },
+  "alm_rolling_validation_review": {
+    "reviewer_model": "gpt-6-astra",
+    "review_independence": "same-family",
+    "acceptance_status": "provisional",
+    "rounds": [
+      {
+        "round": 1,
+        "reviewed_diff": "dc85664b5e97e768e883b60f4349972935581cb8..ca9fe43",
+        "raw_response": "{\n  \"undeclared\": [],\n  \"stale_rows\": [],\n  \"semantic_undeclared\": 0,\n  \"bugs\": [],\n  \"verdict\": \"provisional_no_findings\",\n  \"review_independence\": \"same-family\",\n  \"acceptance_status\": \"provisional\",\n  \"verification\": \"Reviewed the requested raw diff and relevant unchanged implementation. Default three-month analysis executed successfully; four focused PIT, reconciliation, fee and opening-decision tests passed. No files edited. This is not a clean acquittal.\"\n}"
+      }
+    ]
   }
 }

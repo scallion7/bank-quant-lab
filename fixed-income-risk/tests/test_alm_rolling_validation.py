@@ -9,17 +9,17 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 import pytest
-from test_alm_market import _body, _bundle, _put_body, _raw
+from test_alm_market import _body, _bundle, _put_body, _raw, _record
 
 from bank_risk.alm_inputs import FIXING_ENDPOINT, InputStore
+from bank_risk.alm_market import TERMS
 from bank_risk.alm_rolling_market import bind_rolling_market, read_rolling_market
 from bank_risk.alm_rolling_validation import analyze_rolling_validation, prepare_rolling_payload
 
 PROTOCOL = Path(__file__).parents[2] / "asset-liability/configs/rolling_validation.json"
 
 
-def _fixing_raw(rate, fetched_at):
-    day = "2026-11-16"
+def _fixing_raw(rate, fetched_at, day="2026-11-16"):
     body = {"head": {"rep_code": "200"}, "data": {"startDateCN": day, "endDateCN": day},
             "records": [{"lfiProducDate": day, "frValueMap": {"date": day, "FR007": rate}}]}
     return json.dumps({"url": FIXING_ENDPOINT + "?" + urlencode({"startDate": day, "endDate": day}),
@@ -80,6 +80,39 @@ def test_synthetic_market_skips_later_capture_and_rejects_lookahead_in_binding(t
     binding["boundaries"][day.isoformat()]["available_at"] = points[1]["available_at"]
     with pytest.raises(ValueError, match="not available before"):
         read_rolling_market(binding, [day])
+
+
+def test_rolling_job_consumes_distinct_retained_market_batches(tmp_path):
+    spec = json.loads(PROTOCOL.read_text())
+    store = InputStore(tmp_path / "inputs.sqlite")
+    for index, obs in enumerate(spec["market"]["observations"]):
+        day, at = obs["observed_on"], obs["available_at"]
+        curve = {"head": {"rep_code": "200"},
+                 "data": {"startDateCN": day, "endDateCN": day, "bigthRowName": list(TERMS),
+                          "cfgItemType": "72", "curveid": "16", "quoteTime": "16:30",
+                          "pageTotal": 1, "total": 1, "pageSize": 20, "pageNum": 1},
+                 "records": [{"date": day, "quoteTime": "16:30", "showDate": day + " 16:30",
+                              "askBid": "均值", "askBidSort": "2", "curveType": "收盘",
+                              "bigthType": "CISCF07", "id": "CISCF07",
+                              "configPrice": [str(1.4 + i * .04 + index * .1) for i in range(len(TERMS))]}]}
+        lpr = {"head": {"rep_code": "200"},
+               "data": {"startDateCN": day, "endDateCN": day, "baseCurveCfgList": ["1Y", "5Y"]},
+               "records": [{"showDateCN": day, "1Y": "3.00", "5Y": "3.50"}]}
+        bundle = {"schema_version": 1, "provider": "CFETS"}
+        for kind, body in (("fr007", curve), ("lpr", lpr)):
+            response = {**_record(kind, day, day, body), "fetched_at": at}
+            bundle[kind] = [{"start_date": day, "end_date": day, "responses": [response]}]
+        store.put(_raw(bundle), "cfets")
+        store.put(_fixing_raw(str(obs["fr007_fixing"] * 100), at, day), "fr007_fixings")
+    spec["market"] = _market_spec("official", path="inputs.sqlite")
+    spec["rollforward_path"] = str(PROTOCOL.parent / spec["rollforward_path"])
+    result = analyze_rolling_validation(prepare_rolling_payload(spec, tmp_path / PROTOCOL.name)["config"])
+    assert result["market_source_kind"] == "official"  # Endpoint-shaped fixtures, not real quotes.
+    assert result["controls_passed"]
+    assert len({m["references"]["fr007_curve"]["sha256"] for m in result["markets"].values()}) == 4
+    for month in result["months"]:
+        market = result["markets"][month["start"]]
+        assert all(tool["first_fixing"] == market["fr007_fixing"] for tool in month["instruments"])
 
 
 @pytest.fixture(scope="module")
