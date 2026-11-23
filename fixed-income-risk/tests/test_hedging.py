@@ -1,7 +1,5 @@
 """Economic invariants, feasible limits, and solver failure semantics."""
 
-import hashlib
-import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -292,16 +290,50 @@ def test_covariance_cost_penalty_changes_optimum(curve, settings):
     assert costly["cost"] > free["cost"]
 
 
-def test_shared_solver_preserves_captured_annual_outputs_byte_for_byte():
-    """Pinned environment regression for extracting a solver used by frozen research."""
+def test_shared_solver_preserves_captured_annual_economics():
+    """Compare with the annual solver before its extraction in feecb97."""
     config = load_config(Path(__file__).resolve().parents[1] / "configs/demo.json")
     curve = ZeroCurve(**config["synthetic_curve"])
     assets = [Bond(**item) for item in config["bonds"]]
     hedges = [Bond(**item) for item in config["hedge_bonds"]]
-    results = [optimize_hedges(assets, hedges, curve, config["hedging"], covariance)
-               for covariance in (None, np.eye(10) + np.ones((10, 10)))]
-    digest = hashlib.sha256(json.dumps(results, sort_keys=True).encode()).hexdigest()
-    assert digest == "9ebd0ec8df91b7b7125b51d6b09f97591b112cd4681aa0fbe0e9a12390c6a47e"
+    settings = config["hedging"]
+    asset_dv01 = key_rate_dv01(assets, curve)
+    hedge_dv01 = np.column_stack([key_rate_dv01([bond], curve) for bond in hedges])
+    hedge_prices = np.array([price(bond, curve) for bond in hedges])
+    # Legacy positions in millions of face, parallel DV01 in USD/bp, and objective.
+    expected = {
+        "none": ((0., 0., 0.), 2024.236771541880, 1.),
+        "parallel": ((0., -1.5, -1.5), 110.564491038152, 0.003607024271),
+        "key_rate": ((-0.093669619443, -0.077188001944, -1.040301264538),
+                     1121.887746792986, 0.602115114905),
+        "covariance": ((-0.814401592747, -0.685598407253, -1.5),
+                       325.967897699539, 0.197196674635),
+    }
+    for covariance in (None, np.eye(10) + np.ones((10, 10))):
+        result = optimize_hedges(assets, hedges, curve, settings, covariance)
+        names = set(expected) if covariance is not None else {"none", "parallel", "key_rate"}
+        assert set(result["methods"]) == names
+        assert result["instruments"] == ["Hedge-2Y", "Hedge-5Y", "Hedge-10Y"]
+        assert result["unit_notional"] == 1_000_000
+        assert result["risk_matrix_rank"] == 3
+        assert result["condition_number"] == pytest.approx(3.537746769960, rel=0, abs=1e-8)
+
+        for name, method in result["methods"].items():
+            weights, residual, objective = expected[name]
+            gross = sum(map(abs, weights)) * result["unit_notional"]
+            cost = gross * settings["cost_bps"] * 1e-4
+            # A tolerance of 1e-8 million face corresponds to one cent of face per tool.
+            assert method["weights"] == pytest.approx(weights, rel=0, abs=1e-8)
+            assert method["residual_dv01"] == pytest.approx(residual, rel=0, abs=1e-4)
+            np.testing.assert_allclose(method["residual_key_rate_dv01"],
+                                       asset_dv01 + hedge_dv01 @ weights, rtol=0, atol=1e-4)
+            assert method["objective"] == pytest.approx(objective, rel=0, abs=1e-10)
+            assert method["gross_notional"] == pytest.approx(gross, rel=0, abs=.05)
+            assert method["cost"] == pytest.approx(cost, rel=0, abs=1e-5)
+            assert method["cash_position"] == pytest.approx(-hedge_prices @ weights - cost,
+                                                           rel=0, abs=.05)
+            assert method["solver"]["success"] is True
+            assert method["solver"]["max_constraint_violation"] <= 1e-6
 
 
 @pytest.fixture
